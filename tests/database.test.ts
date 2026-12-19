@@ -49,6 +49,12 @@ beforeAll(async () => {
   // An account and project from before the age rule existed.
   existing = await signUp(null);
   existingProject = (await as<{ id: string }>(existing, CREATE_PROJECT, [existing]))[0].id;
+  await db.query(
+    `with source as (
+       insert into data_sources (project_id, kind, format, file_name) values ($1, 'career', 'csv', 'x') returning id
+     ) insert into career_reviews (project_id, data_source_id, status) select $1, id, 'complete' from source`,
+    [existingProject],
+  );
   // Twice, to prove it is safe to run again.
   await db.exec(read(AGE_MIGRATION));
   await db.exec(read(AGE_MIGRATION));
@@ -81,10 +87,21 @@ describe("signing up directly with Supabase", () => {
   });
 });
 
+describe("a brand-new account", () => {
+  it("has its confirmation row, an empty project list, and can create a project", async () => {
+    const fresh = await signUp(ADULT);
+    expect(await as(fresh, "select age_confirmed from age_confirmations")).toEqual([{ age_confirmed: true }]);
+    expect(await as(fresh, "select id, title, year from projects where user_id = $1", [fresh])).toEqual([]);
+    expect(await as(fresh, CREATE_PROJECT, [fresh])).toHaveLength(1);
+  });
+});
+
 describe("accounts from before the age rule", () => {
   it("reach nothing until they confirm, then get their data back", async () => {
     const find = () => as<{ id: string }>(existing, "select id from projects");
+    const findReviews = () => as(existing, "select project_id from career_reviews");
     expect(await find()).toEqual([]);
+    expect(await findReviews()).toEqual([]);
     await expect(as(existing, CREATE_PROJECT, [existing])).rejects.toThrow(/row-level security/);
     await expect(
       as(existing, "insert into data_sources (project_id, kind, format, file_name) values ($1, 'journal', 'csv', 'x')", [existingProject]),
@@ -93,6 +110,7 @@ describe("accounts from before the age rule", () => {
     await expect(as(existing, CONFIRM, [existing, false])).rejects.toThrow(/check constraint/);
     await as(existing, CONFIRM, [existing, true]);
     expect(await find()).toEqual([{ id: existingProject }]);
+    expect(await findReviews()).toEqual([{ project_id: existingProject }]);
     const [{ year }] = await as<{ year: number }>(
       existing, "select extract(year from age_confirmed_at)::int as year from age_confirmations",
     );
@@ -125,10 +143,11 @@ describe("isolation", () => {
     ).rejects.toThrow(/row-level security/);
   });
 
+  // career_reviews has no age policy of its own: its ownership policy looks up projects, which has one.
   it("has row level security and the age rule on every table", async () => {
     const { rows } = await db.query(
       `select relname from pg_class c where relnamespace = 'public'::regnamespace and relkind = 'r' and (
-         not relrowsecurity or (relname <> 'age_confirmations' and not exists (
+         not relrowsecurity or (relname not in ('age_confirmations', 'career_reviews') and not exists (
            select 1 from pg_policy where polrelid = c.oid and not polpermissive)))`,
     );
     expect(rows).toEqual([]);

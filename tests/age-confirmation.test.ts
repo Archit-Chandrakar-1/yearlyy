@@ -7,6 +7,7 @@ import { POST as runAnalysis } from "@/app/api/analysis/route";
 import { GET as getProject } from "@/app/api/projects/[projectId]/route";
 import { POST as createProject } from "@/app/api/projects/route";
 import { POST as upload } from "@/app/api/uploads/route";
+import DashboardPage from "@/app/dashboard/page";
 import TermsPage from "@/app/terms/page";
 import { AgeCheckbox } from "@/components/auth/age-checkbox";
 import { PRIVACY_NOTICE_VERSION, TERMS_VERSION } from "@/lib/constants";
@@ -67,6 +68,20 @@ describe("signup", () => {
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/terms"');
     expect(renderToStaticMarkup(createElement(TermsPage))).toContain("available only to users aged 18 or older");
+  });
+});
+
+describe("dashboard", () => {
+  it("shows a new user an empty state, not an error", async () => {
+    tables.projects = [{ id: PROJECT, user_id: OTHER_USER_ID, title: "Not yours", year: 2026 }];
+    tables.age_confirmations = [{ user_id: USER_ID, age_confirmed: true }];
+    const html = renderToStaticMarkup(await DashboardPage());
+    expect(html).toContain("Create your first review");
+    expect(html).not.toContain("Not yours");
+  });
+
+  it("sends a user with no confirmation row to the age page", async () => {
+    await expect(DashboardPage()).rejects.toThrow("redirect /confirm-age");
   });
 });
 

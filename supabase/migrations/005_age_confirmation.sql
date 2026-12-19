@@ -69,7 +69,7 @@ declare
 begin
   foreach private_table in array array[
     'projects', 'data_sources', 'normalized_records', 'insights', 'insight_evidence',
-    'chat_messages', 'action_plans', 'shared_reviews', 'consent_records', 'career_reviews'
+    'chat_messages', 'action_plans', 'shared_reviews', 'consent_records'
   ] loop
     execute format('drop policy if exists "Users must have confirmed their age" on public.%I', private_table);
     execute format(

@@ -27,8 +27,8 @@ export default async function DashboardPage() {
         {projects.length === 0 ? (
           <div className="space-y-6">
             <EmptyState
-              title="No reviews yet"
-              message="Create your first review, then add your calendar, journal, expenses or project logs."
+              title="Create your first review"
+              message="Name it and pick a year, then add your calendar, journal, expenses or project logs."
               action={{ href: "/project/new", label: "Start your review" }}
             />
             <Link href="/project/sample" className={secondaryButtonStyles}>
