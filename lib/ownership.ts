@@ -81,11 +81,16 @@ export async function requirePageOwner(): Promise<Owner> {
   return owner;
 }
 
+/** Projects already checked for an `Owner`. Each request makes its own, so nothing outlives a request. */
+const checkedProjects = new WeakMap<Owner, Set<string>>();
+
 /**
  * Must be awaited before any private project data is read or written. A missing project and
- * someone else's project give the same 404, so project IDs cannot be probed.
+ * someone else's project give the same 404, so project IDs cannot be probed. Routes and the AI data
+ * loader both call this; only the first call in a request reaches the database.
  */
 export async function assertProjectOwner(owner: Owner, projectId: string): Promise<void> {
+  if (checkedProjects.get(owner)?.has(projectId)) return;
   const { data, error } = await createServerSupabaseClient()
     .from("projects")
     .select("id")
@@ -94,4 +99,5 @@ export async function assertProjectOwner(owner: Owner, projectId: string): Promi
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new ApiError("NOT_FOUND", "Project not found");
+  checkedProjects.set(owner, (checkedProjects.get(owner) ?? new Set()).add(projectId));
 }

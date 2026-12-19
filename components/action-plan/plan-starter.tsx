@@ -47,7 +47,7 @@ export function PlanStarter({ projectId, isBusy, onGenerate }: { projectId: stri
         ))}
       </ul>
       <p className="max-w-2xl text-sm text-dark/75">
-        Making a plan sends these and your other insights, with the entries behind them, to Google Gemini under
+        Your plan will have steps for the next 7, 30 and 90 days. Making it sends these and your other insights, with the entries behind them, to Google Gemini under
         the agreement you gave for your analysis.{" "}
         <Link href={`/project/${projectId}/insights`} className="underline underline-offset-2">
           See all insights

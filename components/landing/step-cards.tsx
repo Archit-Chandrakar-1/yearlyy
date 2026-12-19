@@ -112,14 +112,14 @@ const STEPS: Step[] = [
   {
     title: "Upload your records",
     description:
-      "Add a CSV file, or an Excel sheet saved as CSV, containing the events and activities that shaped your year.",
+      "Add CSV, JSON or text files of the events that shaped your year. yearlyy shows which months they cover and whether that is enough.",
     illustration: <ActivityIllustration />,
     ...LIGHT,
   },
   {
     title: "Discover meaningful patterns",
     description:
-      "yearlyy organises your records and uses AI to identify achievements, recurring themes, challenges and turning points.",
+      "Once you agree, yearlyy uses AI to identify achievements, recurring themes, challenges and blind spots.",
     illustration: <CausesIllustration />,
     cardClass: "bg-primary text-dark shadow-primary/40",
     labelClass: "text-dark",
@@ -127,7 +127,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Review the evidence",
-    description: "Every important insight is connected to supporting records and includes a confidence level.",
+    description: "Every insight links to the entries behind it, with a confidence level. If the evidence is thin, yearlyy says so.",
     illustration: <EvidenceIllustration />,
     ...LIGHT,
   },

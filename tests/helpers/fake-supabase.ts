@@ -27,6 +27,15 @@ export function createFakeSupabase(tables: Record<string, Row[]>, userId: string
   tables.age_confirmations ??= [USER_ID, OTHER_USER_ID].map((id) => ({ user_id: id, age_confirmed: true }));
   return {
     auth: createFakeAuth(userId),
+    // project_coverage, the only function the app calls. tests/database.test.ts covers the real one.
+    rpc: async (_name: string, { target_project: projectId }: { target_project: string }) => {
+      const counts = new Map<string | null, number>();
+      for (const row of (tables.normalized_records ?? []).filter(({ project_id }) => project_id === projectId)) {
+        const month = row.occurred_on ? String(row.occurred_on).slice(0, 7) : null;
+        counts.set(month, (counts.get(month) ?? 0) + 1);
+      }
+      return { data: [...counts].map(([month, entries]) => ({ month, entries })), error: null };
+    },
     from(table: string) {
       const rowsOf = () => (tables[table] ??= []);
       const filters: Array<(row: Row) => boolean> = [];
@@ -57,7 +66,10 @@ export function createFakeSupabase(tables: Record<string, Row[]>, userId: string
         return query;
       };
       const compare = (row: Row, condition: string) => {
-        const [, name, operator, value] = /^(\w+)\.(neq|lt)\.(.+)$/.exec(condition)!;
+        const [, name, operator, value] = /^(\w+)\.(neq|lt|ilike)\.(.+)$/.exec(condition)!;
+        if (operator === "ilike") {
+          return String(row[name] ?? "").toLowerCase().includes(value.replaceAll("%", "").toLowerCase());
+        }
         return operator === "neq" ? row[name] !== value : String(row[name]) < value;
       };
       const query = {
@@ -136,5 +148,5 @@ export function createFailingSupabase() {
     get: (_target, name) => (name === "then" ? (resolve: (value: typeof reply) => unknown) => resolve(reply) : query),
     apply: () => query,
   });
-  return { auth: createFakeAuth(USER_ID), from: () => query };
+  return { auth: createFakeAuth(USER_ID), from: () => query, rpc: async () => reply };
 }

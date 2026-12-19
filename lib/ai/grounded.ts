@@ -59,7 +59,10 @@ function listItems(output: AnalysisOutput) {
   );
 }
 
-/** Returns only insights that cite records the model was given. There is never a fallback. */
+/**
+ * Returns only insights that cite records the model was given, and whose facts contain no name or
+ * number missing from those records. There is never a fallback.
+ */
 export async function generateInsights(
   prepared: ContextResult,
   objective: AnalysisObjective,
@@ -70,7 +73,9 @@ export async function generateInsights(
 
   const check = ({ evidenceIds, ...insight }: ReturnType<typeof listItems>[number]): GroundedInsight[] => {
     const evidence = resolveEvidenceIds(evidenceIds, context).slice(0, MAX_EVIDENCE);
-    return evidence.length ? [{ ...insight, evidence }] : [];
+    const cited = context.items.filter(({ ref }) => evidenceIds.includes(ref)).map(({ fields }) => fields);
+    const isFactual = !hasInventedDetails(insight.summary, { text: JSON.stringify(cited), question: String(objective.year) });
+    return evidence.length && isFactual ? [{ ...insight, evidence }] : [];
   };
   const insights = output.insufficient_evidence ? [] : listItems(output).flatMap(check);
   if (!insights.length) {
@@ -229,6 +234,7 @@ export async function generateActionPlan(
         return {
           id: crypto.randomUUID(),
           action: item.action.slice(0, MAX_ACTION_LENGTH),
+          horizon: item.horizon,
           schedule: item.frequency_or_deadline.slice(0, MAX_SCHEDULE_LENGTH),
           effort: item.effort,
           expectedImpact: item.expected_impact,

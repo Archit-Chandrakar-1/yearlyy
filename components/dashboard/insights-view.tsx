@@ -6,15 +6,19 @@ import { EvidenceDrawer } from "@/components/dashboard/evidence-drawer";
 import { InsightCard } from "@/components/dashboard/insight-card";
 import { ProjectGate } from "@/components/project/project-gate";
 import type { ProjectData } from "@/components/project/project-provider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles, secondaryButtonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { LoadingBlock } from "@/components/ui/loading-block";
 import { useAnalysis } from "@/hooks/use-analysis";
 import { INSIGHT_TYPES } from "@/lib/constants";
-import type { SourcedInsight } from "@/lib/types";
-import { hasGeneralData } from "@/lib/utils";
+import { INSIGHT_GROUP_LABELS } from "@/lib/labels";
+import type { InsightType, SourcedInsight } from "@/lib/types";
+import { cn, hasGeneralData } from "@/lib/utils";
+
+/** What every review looks for. If one is empty, the page says so instead of leaving it out. */
+const EXPECTED_TYPES: InsightType[] = ["achievement", "pattern", "challenge", "blind_spot"];
 
 function Insights({ project, dataSources }: ProjectData) {
   const { state, reload } = useAnalysis(project.id);
@@ -24,9 +28,8 @@ function Insights({ project, dataSources }: ProjectData) {
   if (state.status !== "success") return <LoadingBlock label="Loading your insights" />;
 
   const { status } = state.data;
-  const insights = [...state.data.insights].sort(
-    (a, b) => INSIGHT_TYPES.indexOf(a.type) - INSIGHT_TYPES.indexOf(b.type),
-  );
+  const { insights } = state.data;
+  const unsupported = EXPECTED_TYPES.filter((type) => !insights.some((insight) => insight.type === type));
   const analyseHref = `/project/${project.id}/analysing`;
   if (status === "analysing") {
     return (
@@ -59,7 +62,7 @@ function Insights({ project, dataSources }: ProjectData) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       {status !== "complete" && (
         <Card>
           Your data has changed since these insights were made.{" "}
@@ -68,13 +71,53 @@ function Insights({ project, dataSources }: ProjectData) {
           </Link>
         </Card>
       )}
-      <ul className="grid gap-6 xl:grid-cols-2">
-        {insights.map((insight) => (
-          <li key={insight.id} className={insight.type === "year_summary" ? "grid xl:col-span-2" : "grid"}>
-            <InsightCard insight={insight} onShowEvidence={() => setSelected(insight)} />
-          </li>
-        ))}
-      </ul>
+      {INSIGHT_TYPES.map((type) => {
+        const group = insights.filter((insight) => insight.type === type);
+        if (!group.length) return null;
+        return (
+          <section key={type} aria-labelledby={`group-${type}`} className="space-y-4">
+            <h2 id={`group-${type}`} className="text-2xl font-semibold tracking-tight">
+              {INSIGHT_GROUP_LABELS[type]}
+            </h2>
+            <ul className={cn("grid gap-6", group.length > 1 && "xl:grid-cols-2")}>
+              {group.map((insight) => (
+                <li key={insight.id} className="grid">
+                  <InsightCard insight={insight} onShowEvidence={() => setSelected(insight)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {unsupported.length > 0 && (
+        <Card>
+          <h2 className="text-2xl font-semibold tracking-tight">Not enough evidence</h2>
+          <p className="mt-2 max-w-2xl text-dark/80">
+            Your entries didn’t clearly support anything under{" "}
+            {unsupported.map((type) => INSIGHT_GROUP_LABELS[type].toLowerCase()).join(", ")}. That doesn’t mean there
+            was nothing: more entries, or more detail, may show it.
+          </p>
+        </Card>
+      )}
+      {status === "complete" && (
+        <Card className="space-y-5">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">Turn this into next steps</h2>
+            <p className="mt-2 max-w-2xl text-dark/80">
+              Make a plan for the next 7, 30 and 90 days from these insights, or ask about anything you want to
+              understand better.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <Link href={`/project/${project.id}/action-plan`} className={buttonStyles}>
+              Go to action plan
+            </Link>
+            <Link href={`/project/${project.id}/chat`} className={secondaryButtonStyles}>
+              Ask about your year
+            </Link>
+          </div>
+        </Card>
+      )}
       {selected && <EvidenceDrawer title={selected.title} evidence={selected.evidence} onClose={() => setSelected(null)} />}
     </div>
   );

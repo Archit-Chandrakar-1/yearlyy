@@ -7,12 +7,12 @@ import { buttonStyles, secondaryButtonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 const BENEFITS = [
-  "Evidence-backed insights",
   "Achievements and recurring patterns",
   "Challenges and blind spots",
+  "The entries behind every insight",
+  "Facts kept apart from AI interpretation",
+  "Practical steps for the next 7, 30 and 90 days",
   "Ask-your-year AI assistant",
-  "Practical action planning",
-  "Exportable year-in-review (coming soon)",
 ];
 
 const PRIVACY_POINTS = [
@@ -44,7 +44,8 @@ export default function LandingPage() {
           <h1 className="max-w-5xl text-display font-semibold">Your year, backed by evidence.</h1>
           <p className="mt-8 max-w-2xl text-lg">
             Upload your calendar, journal, expenses, project logs or career records. yearlyy uses AI to uncover
-            achievements, patterns, blind spots and practical next steps.
+            achievements, patterns, challenges and blind spots, shows the entries behind each one, and turns them into
+            practical next steps.
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
             <Link href="/project/new" className={buttonStyles}>
@@ -78,7 +79,7 @@ export default function LandingPage() {
               </h2>
               <p className="mt-6 text-lg text-dark/80">
                 yearlyy sends only the information required to generate your review. Recognised sensitive details are
-                redacted before AI analysis. You can review what is shared, withdraw consent and delete your data.
+                redacted before AI analysis. You choose which columns to keep, and can ask us to withdraw consent or delete your data.
               </p>
               <Link href="/privacy" className="mt-6 inline-block font-medium underline underline-offset-4">
                 Read the Privacy Notice

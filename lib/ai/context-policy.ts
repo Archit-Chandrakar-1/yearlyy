@@ -1,6 +1,7 @@
 // Responsibility: the only place that decides what data each AI task may receive. Anything not
 // listed here never reaches the AI provider.
 import "server-only";
+import { MIN_ANALYSIS_MONTHS, MIN_ANALYSIS_RECORDS } from "@/lib/constants";
 import type { NormalizedRecord } from "@/lib/types";
 
 type RecordField = Extract<
@@ -26,8 +27,8 @@ export const RECORD_POLICIES = {
     fields: [...BASE_FIELDS, ...MONEY_FIELDS],
     maxRecords: 300,
     maxCharacters: 60_000,
-    minRecords: 10,
-    minMonths: 3,
+    minRecords: MIN_ANALYSIS_RECORDS,
+    minMonths: MIN_ANALYSIS_MONTHS,
   },
   chat: { fields: BASE_FIELDS, maxRecords: 40, maxCharacters: 12_000, minRecords: 1, minMonths: 0 },
   // Used for questions about the whole year, which a handful of entries cannot answer.

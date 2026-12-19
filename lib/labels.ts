@@ -21,6 +21,17 @@ export const INSIGHT_TYPE_LABELS: Record<InsightType, string> = {
   recommendation: "Recommendation",
 };
 
+/** Headings for the groups on the insights page. */
+export const INSIGHT_GROUP_LABELS: Record<InsightType, string> = {
+  year_summary: "Your year in short",
+  achievement: "Achievements",
+  pattern: "Patterns",
+  challenge: "Challenges",
+  turning_point: "Turning points",
+  blind_spot: "Blind spots",
+  recommendation: "Recommendations",
+};
+
 export const LEVEL_LABELS: Record<Level, string> = { high: "High", medium: "Medium", low: "Low" };
 
 /** Describes a confidence from 0 to 1, such as "High confidence". */

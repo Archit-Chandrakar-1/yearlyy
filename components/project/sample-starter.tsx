@@ -42,7 +42,7 @@ export function SampleStarter() {
         body: { title: `Sample ${SAMPLE_YEAR}`, year: SAMPLE_YEAR, focus: "both" },
       });
       projectId = project.id;
-      for (const file of FILES) await uploadSample(project.id, file);
+      await Promise.all(FILES.map((file) => uploadSample(project.id, file)));
       router.push(`/project/${project.id}/analysing`);
     } catch (failure) {
       // Leave no half-filled sample behind.

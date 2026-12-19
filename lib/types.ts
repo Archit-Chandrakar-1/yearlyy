@@ -127,6 +127,14 @@ export interface PreviewColumn {
   isSensitive: boolean;
 }
 
+/** How much of the review year the uploaded data covers, without career datasets. */
+export interface Coverage {
+  /** Entries in each month, by YYYY-MM. Months with none are left out. */
+  entriesByMonth: Record<string, number>;
+  /** Entries with no date. They count as entries, but not towards any month. */
+  undated: number;
+}
+
 /** Reply to POST /api/uploads/preview. Nothing in it has been stored. */
 export interface UploadPreview {
   columns: PreviewColumn[];
@@ -141,6 +149,8 @@ export interface UploadPreview {
 export interface PlanAction<Evidence = SourcedEvidence> {
   id: string;
   action: string;
+  /** When to do it, counted from when the plan was made. Missing in plans made before this existed. */
+  horizon?: PlanHorizon;
   /** How often, or by when. */
   schedule: string;
   effort: Level;

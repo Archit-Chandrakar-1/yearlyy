@@ -81,6 +81,7 @@ export const makeChatReply = (overrides: object = {}) => ({
 
 export const makePlanAction = (overrides: object = {}) => ({
   action: "Agree a test date before work starts",
+  horizon: "immediate",
   frequency_or_deadline: "Every project",
   effort: "low",
   expected_impact: "Problems may surface earlier.",

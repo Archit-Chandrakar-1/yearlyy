@@ -86,12 +86,24 @@ export async function getObjective(projectId: string): Promise<AnalysisObjective
   return data;
 }
 
+/** How many insights a finished analysis has, or null if it is not finished. */
+async function countFinishedInsights(projectId: string): Promise<number | null> {
+  const supabase = createServerSupabaseClient();
+  const [project, insights] = await Promise.all([
+    supabase.from("projects").select("status").eq("id", projectId).single(),
+    supabase.from("insights").select("id").eq("project_id", projectId),
+  ]);
+  if (project.error) throw project.error;
+  if (insights.error) throw insights.error;
+  return project.data.status === "complete" ? insights.data.length : null;
+}
+
 export async function runAnalysis(owner: Owner, projectId: string): Promise<AnalysisResult> {
   assertGeminiConfigured();
   if (!(await claimRun(projectId))) {
     // Unchanged data gives the stored result instead of paying for the same analysis twice.
-    const { status, insights } = await getAnalysis(projectId);
-    if (status === "complete") return { status, insightCount: insights.length };
+    const insightCount = await countFinishedInsights(projectId);
+    if (insightCount !== null) return { status: "complete", insightCount };
     throw new ApiError("CONFLICT", "An analysis is already running for this project");
   }
 

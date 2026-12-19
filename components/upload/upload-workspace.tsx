@@ -6,16 +6,22 @@ import { ProjectGate } from "@/components/project/project-gate";
 import type { ProjectData } from "@/components/project/project-provider";
 import { buttonStyles } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
+import { CoverageCard } from "@/components/upload/coverage-card";
 import { DataSourceCard } from "@/components/upload/data-source-card";
 import { FilePreview } from "@/components/upload/file-preview";
 import { UploadDropzone } from "@/components/upload/upload-dropzone";
 import { useProject } from "@/hooks/use-project";
 import { useUpload } from "@/hooks/use-upload";
+import { MIN_ANALYSIS_MONTHS, MIN_ANALYSIS_RECORDS } from "@/lib/constants";
+import { summariseCoverage } from "@/lib/coverage";
+import { hasGeneralData } from "@/lib/utils";
 
-function Workspace({ project, dataSources }: ProjectData) {
+function Workspace({ project, dataSources, coverage }: ProjectData) {
   const { reload } = useProject();
   const { pending, busy, error, preview, save, cancel } = useUpload(project.id);
   const [savedMessage, setSavedMessage] = useState("");
+
+  const summary = coverage && hasGeneralData(dataSources) ? summariseCoverage(coverage, project.year) : null;
 
   async function handleSave(excludedColumns: string[]) {
     const source = await save(excludedColumns);
@@ -55,7 +61,7 @@ function Workspace({ project, dataSources }: ProjectData) {
         <h2 className="text-2xl font-semibold tracking-tight">Your data so far</h2>
         {dataSources.length === 0 ? (
           <p className="text-dark/75">
-            Nothing yet. A review needs at least 10 entries from 3 different months, and more kinds of data
+            Nothing yet. A review needs at least {MIN_ANALYSIS_RECORDS} entries from {MIN_ANALYSIS_MONTHS} different months, and more kinds of data
             give better insights.
           </p>
         ) : (
@@ -65,7 +71,8 @@ function Workspace({ project, dataSources }: ProjectData) {
                 <DataSourceCard key={source.id} source={source} />
               ))}
             </ul>
-            {!pending && (
+            {summary && <CoverageCard summary={summary} />}
+            {!pending && summary?.isEnough !== false && (
               <Link href={`/project/${project.id}/analysing`} className={buttonStyles}>
                 Continue to analysis
               </Link>

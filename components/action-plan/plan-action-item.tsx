@@ -8,7 +8,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { ActionChange } from "@/hooks/use-action-plan";
-import { LEVELS, MAX_ACTION_LENGTH, MAX_SCHEDULE_LENGTH } from "@/lib/constants";
+import { HORIZON_DAYS, LEVELS, MAX_ACTION_LENGTH, MAX_SCHEDULE_LENGTH } from "@/lib/constants";
 import { LEVEL_LABELS } from "@/lib/labels";
 import type { Level, PlanAction, SourcedEvidence } from "@/lib/types";
 
@@ -101,7 +101,8 @@ export function PlanActionItem({ item, isBusy, onChange, onShowEvidence }: PlanA
     <li className="rounded-2xl border border-subtle bg-background p-5">
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_14rem]">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">Recommended action{item.isEdited && ", edited by you"}</p>
+          <p className="text-sm font-semibold">Recommended action{item.horizon && `, within ${HORIZON_DAYS[item.horizon][1]} days`}
+            {item.isEdited && ", edited by you"}</p>
           <p className="mt-1 break-words text-lg font-medium">{item.action}</p>
           <p className="mt-2 break-words text-sm text-dark/80">
             {item.schedule}. {LEVEL_LABELS[item.effort]} effort.

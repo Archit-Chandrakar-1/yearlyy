@@ -3,7 +3,7 @@ import "server-only";
 import { logDatabaseError } from "@/lib/api-response";
 import type { Owner } from "@/lib/ownership";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import type { DataSource, Project, ProjectSummary } from "@/lib/types";
+import type { Coverage, DataSource, Project, ProjectSummary } from "@/lib/types";
 import type { CreateProjectInput } from "@/lib/validators/project";
 
 // Named columns, so internal ones can never end up in a response.
@@ -69,9 +69,25 @@ export async function createProject(owner: Owner, input: CreateProjectInput): Pr
   return toProject(row, review.share_id);
 }
 
-export async function getProject(projectId: string): Promise<{ project: Project; dataSources: DataSource[] }> {
+/** Null if it can't be worked out. It only guides the user, so it must never stop a project loading. */
+async function getCoverage(projectId: string): Promise<Coverage | null> {
+  const { data, error } = await createServerSupabaseClient().rpc("project_coverage", { target_project: projectId });
+  if (error) {
+    logDatabaseError("project_coverage", error);
+    return null;
+  }
+  const rows = data as Array<{ month: string | null; entries: number }>;
+  return {
+    entriesByMonth: Object.fromEntries(rows.flatMap(({ month, entries }) => (month ? [[month, entries]] : []))),
+    undated: rows.find(({ month }) => month === null)?.entries ?? 0,
+  };
+}
+
+export async function getProject(
+  projectId: string,
+): Promise<{ project: Project; dataSources: DataSource[]; coverage: Coverage | null }> {
   const supabase = createServerSupabaseClient();
-  const [project, review, sources] = await Promise.all([
+  const [project, review, sources, coverage] = await Promise.all([
     supabase.from("projects").select(PROJECT_COLUMNS).eq("id", projectId).single(),
     supabase.from("shared_reviews").select("share_id").eq("project_id", projectId).single(),
     supabase
@@ -79,6 +95,7 @@ export async function getProject(projectId: string): Promise<{ project: Project;
       .select("id, kind, format, file_name, record_count, created_at")
       .eq("project_id", projectId)
       .order("created_at"),
+    getCoverage(projectId),
   ]);
   if (project.error) throw project.error;
   if (review.error) throw review.error;
@@ -95,6 +112,7 @@ export async function getProject(projectId: string): Promise<{ project: Project;
       recordCount: row.record_count,
       createdAt: row.created_at,
     })),
+    coverage,
   };
 }
 

@@ -9,7 +9,7 @@ returns `501 NOT_IMPLEMENTED`. Users log in with an email and password. The AI f
 synthetic data, on a local copy of the database schema.
 See [docs/evaluation-report.md](docs/evaluation-report.md) for what is verified and what is missing.
 
-Stack: Next.js 15 (App Router), TypeScript, Tailwind CSS 3, Supabase PostgreSQL, Gemini, Recharts and Zod.
+Stack: Next.js 15 (App Router), TypeScript, Tailwind CSS 3, Supabase PostgreSQL, Gemini and Zod.
 
 ## Local setup
 

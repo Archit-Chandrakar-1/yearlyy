@@ -11,7 +11,7 @@ import {
   type SourceRecord,
 } from "@/lib/ai/context-builder";
 import { MAX_CANDIDATE_RECORDS } from "@/lib/ai/context-policy";
-import { scopeQuestion, type QuestionScope } from "@/lib/ai/question-scope";
+import { scopeQuestion, toStems, type QuestionScope } from "@/lib/ai/question-scope";
 import { assertProjectOwner, type Owner } from "@/lib/ownership";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { measure } from "@/lib/timing";
@@ -51,11 +51,27 @@ const toRecord = (row: RecordRow): Omit<SourceRecord, "sourceKind"> => ({
   currency: row.currency,
 });
 
-async function loadRecords(projectId: string, scope?: QuestionScope): Promise<SourceRecord[]> {
+const SEARCHED_COLUMNS = ["title", "description", "category"];
+
+type LoadScope = Pick<QuestionScope, "kinds"> & Partial<QuestionScope>;
+
+/**
+ * With no date, kind or broad topic, only word matches can be relevant, so the database does that
+ * search. Returns null when every record in scope is a candidate. It finds a little more than
+ * selectRelevant (lib/ai/context-builder.ts) keeps, never less. Stems are letters and digits only.
+ */
+function getWordFilter({ keywords, dateRange, kinds, isBroad }: LoadScope): string[] | null {
+  if (!keywords || dateRange || kinds.length || isBroad) return null;
+  return toStems(keywords).flatMap((stem) => SEARCHED_COLUMNS.map((column) => `${column}.ilike.%${stem}%`));
+}
+
+async function loadRecords(projectId: string, scope: LoadScope): Promise<SourceRecord[]> {
+  const wordFilter = getWordFilter(scope);
+  if (wordFilter?.length === 0) return [];
   const supabase = createServerSupabaseClient();
 
   let sourceQuery = supabase.from("data_sources").select("id, kind").eq("project_id", projectId);
-  if (scope?.kinds.length) sourceQuery = sourceQuery.in("kind", scope.kinds);
+  if (scope.kinds.length) sourceQuery = sourceQuery.in("kind", scope.kinds);
   const { data: sources, error: sourceError } = await sourceQuery;
   if (sourceError) throw sourceError;
   if (!sources.length) return [];
@@ -68,7 +84,8 @@ async function loadRecords(projectId: string, scope?: QuestionScope): Promise<So
       .select(RECORD_COLUMNS)
       .eq("project_id", projectId)
       .in("data_source_id", [...kindById.keys()]);
-    if (scope?.dateRange) {
+    if (wordFilter) query = query.or(wordFilter.join(","));
+    if (scope.dateRange) {
       query = query.gte("occurred_on", scope.dateRange.from).lte("occurred_on", scope.dateRange.to);
     }
     const { data, error } = await query
@@ -98,7 +115,7 @@ export async function prepareAnalysisContext(
   await assertProjectOwner(owner, projectId);
   return measure(
     "ai.context.analysis",
-    async () => buildRecordContext("analysis", await loadRecords(projectId), undefined, filter),
+    async () => buildRecordContext("analysis", await loadRecords(projectId, { kinds: filter.kinds ?? [] }), undefined, filter),
     describeContext,
   );
 }

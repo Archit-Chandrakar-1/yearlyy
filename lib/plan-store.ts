@@ -41,6 +41,7 @@ const yearPlanSchema = z.object({
             z.object({
               id: z.string(),
               action: z.string(),
+              horizon: z.enum(PLAN_HORIZONS).optional(),
               schedule: z.string(),
               effort: z.enum(LEVELS),
               expectedImpact: z.string(),

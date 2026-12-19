@@ -2,11 +2,12 @@
 // Responsibility: loads the current project once and shares it with every project page.
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiRequest, toErrorDetails } from "@/lib/api-client";
-import type { AsyncState, DataSource, Project } from "@/lib/types";
+import type { AsyncState, Coverage, DataSource, Project } from "@/lib/types";
 
 export interface ProjectData {
   project: Project;
   dataSources: DataSource[];
+  coverage: Coverage | null;
 }
 
 interface ProjectContextValue {

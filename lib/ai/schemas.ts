@@ -45,6 +45,7 @@ const text = z.string().trim().min(1);
 
 const planActionSchema = z.object({
   action: text.describe("One concrete step the person can take themselves"),
+  horizon: z.enum(PLAN_HORIZONS),
   frequency_or_deadline: text,
   effort: z.enum(LEVELS),
   expected_impact: text.describe("Worded as a possibility"),

@@ -61,6 +61,10 @@ export const TERMS_VERSION = "2026-12-19.2";
 /** For app/cookies/page.tsx. Changing it asks everyone for their cookie choice again. */
 export const COOKIE_POLICY_VERSION = "2026-12-19";
 
+/** The least data a year analysis needs. Below this the AI is never called. */
+export const MIN_ANALYSIS_RECORDS = 10;
+export const MIN_ANALYSIS_MONTHS = 3;
+
 export const MAX_QUESTION_LENGTH = 500;
 export const MAX_ACTION_LENGTH = 300;
 export const MAX_SCHEDULE_LENGTH = 120;

@@ -6,18 +6,20 @@ import { useState } from "react";
 import { ConsentNotice } from "@/components/analysis/consent-notice";
 import { ProjectGate } from "@/components/project/project-gate";
 import type { ProjectData } from "@/components/project/project-provider";
-import { Button, secondaryButtonStyles } from "@/components/ui/button";
+import { Button, buttonStyles, secondaryButtonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CoverageCard } from "@/components/upload/coverage-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Progress } from "@/components/ui/progress";
 import { useProject } from "@/hooks/use-project";
 import { apiRequest, toErrorDetails } from "@/lib/api-client";
 import { CONSENT_VERSION } from "@/lib/constants";
+import { summariseCoverage } from "@/lib/coverage";
 import type { AnalysisResult } from "@/lib/types";
 import { hasGeneralData } from "@/lib/utils";
 
-function Runner({ project, dataSources }: ProjectData) {
+function Runner({ project, dataSources, coverage }: ProjectData) {
   const router = useRouter();
   const { reload } = useProject();
   const [isAccepted, setIsAccepted] = useState(false);
@@ -78,8 +80,22 @@ function Runner({ project, dataSources }: ProjectData) {
     );
   }
 
+  const summary = coverage && summariseCoverage(coverage, project.year);
+  // Asking for consent would be pointless: the server would refuse to analyse this little data.
+  if (summary && !summary.isEnough) {
+    return (
+      <div className="space-y-6">
+        <CoverageCard summary={summary} />
+        <Link href={uploadHref} className={buttonStyles}>
+          Upload more data
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {summary && <CoverageCard summary={summary} />}
       {error && <ErrorNotice message={error} />}
       {limitation && (
         <Card role="alert" className="space-y-4">

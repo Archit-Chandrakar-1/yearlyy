@@ -17,6 +17,7 @@ import { loadSources, storedEvidenceSchema } from "@/lib/evidence-sources";
 import type { Owner } from "@/lib/ownership";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { ChatHistory, ChatMessage, ChatScope } from "@/lib/types";
+import { getProjectYear } from "@/lib/uploads";
 import type { ChatRequestInput } from "@/lib/validators/project";
 
 const MAX_HISTORY = 100;
@@ -66,16 +67,6 @@ async function toMessages(projectId: string, rows: MessageRow[]): Promise<ChatMe
   });
 }
 
-async function getYear(projectId: string): Promise<number> {
-  const { data, error } = await createServerSupabaseClient()
-    .from("projects")
-    .select("year")
-    .eq("id", projectId)
-    .single();
-  if (error) throw error;
-  return data.year;
-}
-
 /** The last few exchanges of this conversation, oldest first. */
 async function loadPrior(projectId: string, conversationId: string): Promise<PriorExchange[]> {
   const { data, error } = await createServerSupabaseClient()
@@ -103,7 +94,7 @@ export async function askQuestion(
   assertGeminiConfigured();
   const askedAt = Date.now();
   const [year, prior] = await Promise.all([
-    getYear(projectId),
+    getProjectYear(projectId),
     existingId ? loadPrior(projectId, existingId) : [],
     requireConsent(projectId, "ai_chat", CHAT_CONSENT_VERSION, Boolean(consentVersion)),
   ]);
@@ -172,12 +163,14 @@ export async function getChatHistory(projectId: string, scope: ChatScope): Promi
   ]);
   if (recent.error) throw recent.error;
 
-  const rows = recent.data.reverse();
-  const messages = await toMessages(projectId, rows);
+  // Other conversations are dropped first, so their evidence is never looked up.
+  const rows = recent.data
+    .reverse()
+    .map((row) => ({ row, stored: conversationSchema.safeParse(row.evidence).data }))
+    .filter(({ stored }) => (stored?.scope ?? "year") === scope);
+  const messages = await toMessages(projectId, rows.map(({ row }) => row));
   const byId = new Map<string | null, ChatMessage[]>();
-  rows.forEach((row, index) => {
-    const stored = conversationSchema.safeParse(row.evidence).data;
-    if ((stored?.scope ?? "year") !== scope) return;
+  rows.forEach(({ stored }, index) => {
     const id = stored?.conversationId ?? null;
     // Re-adding moves the conversation to the end, so the order follows its latest message.
     const earlier = byId.get(id) ?? [];
