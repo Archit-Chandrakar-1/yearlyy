@@ -1,15 +1,14 @@
-// Responsibility: parse an uploaded file and return sample records without storing anything.
-import { ApiError, notImplemented, parseInput, readFormData, withApiErrors } from "@/lib/api-response";
+// Responsibility: parse an uploaded file and return sample rows without storing anything.
+import { NextResponse } from "next/server";
+import { parseInput, readFormData, withApiErrors } from "@/lib/api-response";
 import { assertProjectOwner, requireOwner } from "@/lib/ownership";
-import { checkUploadFile, uploadRequestSchema } from "@/lib/validators/upload";
+import { previewUpload } from "@/lib/uploads";
+import { uploadPreviewSchema } from "@/lib/validators/upload";
 
-// Success: 200 { records: NormalizedRecordDraft[], totalRecords: number }
+// Success: 200 UploadPreview
 export const POST = withApiErrors(async (request) => {
   const owner = requireOwner(request);
-  const { projectId, file } = parseInput(uploadRequestSchema, await readFormData(request));
-  const check = checkUploadFile(file);
-  if (!check.ok) throw new ApiError(check.code, check.message);
+  const { projectId, file } = parseInput(uploadPreviewSchema, await readFormData(request));
   await assertProjectOwner(owner, projectId);
-  // Next: parse by check.format, normalise, return the first rows.
-  throw notImplemented("Upload preview", 200);
+  return NextResponse.json(await previewUpload(projectId, file));
 });

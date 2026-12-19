@@ -9,12 +9,15 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
+  CONFLICT: 409,
   FILE_TOO_LARGE: 413,
   UNSUPPORTED_FILE_TYPE: 415,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
   NOT_IMPLEMENTED: 501,
   AI_ERROR: 502,
+  SERVICE_UNAVAILABLE: 503,
+  AI_TIMEOUT: 504,
 };
 
 export class ApiError extends Error {
@@ -60,10 +63,26 @@ function getOperationName(request: NextRequest): string {
   return `${request.method} ${path}`;
 }
 
+/** Codes for a missing table, column or allowed value: a migration has not been run. */
+const MISSING_MIGRATION_CODES = ["PGRST204", "PGRST205", "42P01", "42703"];
+
+function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  logUnexpectedError(error);
+  if (MISSING_MIGRATION_CODES.includes((error as { code?: string } | null)?.code ?? "")) {
+    return new ApiError("SERVICE_UNAVAILABLE", "The database needs an update before this can work");
+  }
+  return new ApiError("INTERNAL_ERROR", "Something went wrong");
+}
+
+/** Reports a missing setting. The log names it for the developer; the user is not shown it. */
+export function missingSetting(name: string, message: string): ApiError {
+  console.error(JSON.stringify({ type: "configuration", missing: name }));
+  return new ApiError("SERVICE_UNAVAILABLE", message);
+}
+
 function toErrorResponse(error: unknown): Response {
-  if (!(error instanceof ApiError)) logUnexpectedError(error);
-  const apiError =
-    error instanceof ApiError ? error : new ApiError("INTERNAL_ERROR", "Something went wrong");
+  const apiError = toApiError(error);
   const body: ApiErrorBody = {
     error: { code: apiError.code, message: apiError.message, details: apiError.details },
   };

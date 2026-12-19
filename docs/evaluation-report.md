@@ -1,5 +1,9 @@
 # yearlyy evaluation report
 
+> **Partly out of date.** After this audit, the journey from project setup to insights was built, including
+> consent, column exclusion and reuse of unchanged analyses. The scores and gaps below describe the code
+> before that work and have not been re-assessed.
+
 Audit date: 19 December 2026. Audited: commit `0ccb6f2` plus the uncommitted fixes listed in section 6.
 
 Scores are the auditor's own judgement against the stated weights, not an official result. "Verified" means an executed test, a measurement or direct code inspection. This report does not claim legal compliance with the DPDP Act. It assesses readiness only, and a qualified lawyer should review it.

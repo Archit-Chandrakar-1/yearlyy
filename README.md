@@ -2,8 +2,9 @@
 
 Upload a year of your own data and get an evidence-backed review and a plan for the next year.
 
-**Status: early build.** Creating and deleting projects is implemented in the API but untested on live Supabase. Other
-features return `501 NOT_IMPLEMENTED`, and pages show placeholders. There is no login.
+**Status: early build.** You can create a project, upload files, run the analysis and read evidence-backed
+insights. Chat, the action plan and the shared review still return `501 NOT_IMPLEMENTED`. There is no login.
+The journey is tested against local stand-ins, not yet against live Supabase or Gemini.
 See [docs/evaluation-report.md](docs/evaluation-report.md) for what is verified and what is missing.
 
 Stack: Next.js 15 (App Router), TypeScript, Tailwind CSS 3, Supabase PostgreSQL, Gemini, Recharts and Zod.
@@ -18,8 +19,8 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. Pages work with the environment variables left empty. API requests that
-reach the database need the Supabase variables, and return a 500 error without them.
+Open http://localhost:3000. Creating a project needs the Supabase variables, and the analysis needs
+the Gemini key and model. Without them the app shows a "not set up on this server yet" message.
 
 | Command | Purpose |
 | --- | --- |
@@ -35,23 +36,32 @@ reach the database need the Supabase variables, and return a 500 error without t
 | Variable | Exposed to browser | Value |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase anon (or publishable) key |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable key. Not used until login is added |
 | `SUPABASE_SERVICE_ROLE_KEY` | **No** | Supabase service-role (or secret) key |
 | `GEMINI_API_KEY` | **No** | Key from Google AI Studio |
+| `GEMINI_MODEL` | **No** | Gemini model ID, such as `gemini-3.5-flash-lite` |
 | `NEXT_PUBLIC_APP_URL` | Yes | Public URL of the app, such as `http://localhost:3000` |
 
-Never add the `NEXT_PUBLIC_` prefix to the two private keys.
+Never add the `NEXT_PUBLIC_` prefix to the private values.
+
+Two optional settings lower how much data one AI request may include: `AI_MAX_RECORDS` (at most 300)
+and `AI_MAX_CONTEXT_CHARACTERS` (at most 60000).
+
+### Try it with synthetic data
+
+`demo/` holds four made-up files for 2026: a calendar, expenses, a journal and a project log. Create a
+project for 2026 and upload each one with its matching type.
 
 ### Database
 
 1. Create a free Supabase project.
-2. Run `supabase/migrations/001_initial_schema.sql` in its SQL editor.
+2. Run every file in `supabase/migrations/` in its SQL editor, in number order.
 3. Optionally run `supabase/seed.sql` in a development project.
 
 ## Deploy to Vercel
 
 1. Push the repository to GitHub and import it in Vercel. The Next.js defaults work.
-2. Add the five environment variables. Set `NEXT_PUBLIC_APP_URL` to the deployed URL.
+2. Add the six environment variables. Set `NEXT_PUBLIC_APP_URL` to the deployed URL.
 3. Deploy. Redeploy after changing any `NEXT_PUBLIC_` variable, because those are fixed at build time.
 
 Limits that shape the design:

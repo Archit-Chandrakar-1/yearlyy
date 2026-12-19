@@ -36,9 +36,32 @@ export function makeInsight(overrides: Partial<Insight> = {}): Insight {
     type: "pattern",
     title: "Busy spring",
     summary: "Most meetings were in March.",
+    interpretation: null,
     confidence: 0.8,
     evidence: [{ recordId: "record-1", quote: "Team meeting", reason: "Dated March" }],
     createdAt: "2026-01-01T00:00:00Z",
     ...overrides,
   };
 }
+
+/** A complete, valid Gemini analysis reply with the given sections filled in. */
+export const makeAnalysisReply = (overrides: object = {}) => ({
+  year_summary: { text: "You met every month.", evidence_ids: ["r1"] },
+  achievements: [],
+  patterns: [],
+  difficult_periods: [],
+  turning_points: [],
+  blind_spots: [],
+  recommendations: [],
+  confidence: 0.7,
+  insufficient_evidence: false,
+  ...overrides,
+});
+
+export const makeAnalysisItem = (evidenceIds: string[], title = "Regular meetings") => ({
+  title,
+  observed_fact: "There was a meeting each month.",
+  interpretation: "Staying in touch may matter to you.",
+  confidence: 0.7,
+  evidence_ids: evidenceIds,
+});

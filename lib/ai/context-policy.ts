@@ -42,6 +42,19 @@ export const RECORD_POLICIES = {
 
 export type RecordPurpose = keyof typeof RECORD_POLICIES;
 
+/** Reads an optional limit from the environment. It can tighten a default but never loosen it. */
+function readLimit(name: string, maximum: number): number {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 ? Math.min(value, maximum) : maximum;
+}
+
+export function getLimits({ maxRecords, maxCharacters }: RecordPolicy) {
+  return {
+    maxRecords: readLimit("AI_MAX_RECORDS", maxRecords),
+    maxCharacters: readLimit("AI_MAX_CONTEXT_CHARACTERS", maxCharacters),
+  };
+}
+
 /** The action plan is built from validated insights, so it never sees raw records. */
 export const ACTION_PLAN_POLICY = {
   fields: ["type", "title", "summary", "confidence"],

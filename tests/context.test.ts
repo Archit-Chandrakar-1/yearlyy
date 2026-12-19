@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildActionPlanContext, buildRecordContext, type ContextResult } from "@/lib/ai/context-builder";
 import { RECORD_POLICIES } from "@/lib/ai/context-policy";
 import { scopeQuestion } from "@/lib/ai/question-scope";
@@ -57,6 +57,19 @@ describe("data minimisation", () => {
     );
   });
 
+  it("hides names everywhere once the wording introduces them, and leaves ordinary words alone", () => {
+    const records = [
+      makeRecord({ id: "a", title: "Lunch with Asha Rao and Ravi", description: "Met Dr. Mehta in March" }),
+      makeRecord({ id: "b", title: "Ravi's birthday meeting", description: "Meeting With Client about the client plan" }),
+    ];
+    const context = ready(buildRecordContext("chat", records, scopeQuestion("lunch birthday", 2025)));
+    const text = JSON.stringify(context.items);
+    expect(text).not.toMatch(/Asha|Rao|Ravi|Mehta/);
+    expect(text).toContain("[name]'s birthday meeting");
+    expect(text).toContain("Meeting With Client");
+    expect(text).toContain("in March");
+  });
+
   it("redacts before truncating, so no part of an identifier survives the cut", () => {
     const description = `${"x".repeat(490)} asha.verylongname@example.com`;
     const context = ready(
@@ -82,6 +95,45 @@ describe("limits and sufficiency", () => {
     expect(context.characters).toBeLessThanOrEqual(RECORD_POLICIES.analysis.maxCharacters);
     expect(context.relevantCount).toBe(1200);
     expect(new Set(context.items.map((item) => String(item.fields.occurredOn).slice(0, 7))).size).toBe(12);
+  });
+
+  it("ignores a file uploaded twice, but keeps repeats within one file", () => {
+    const repeated = { occurredOn: "2025-03-01" };
+    const context = ready(
+      buildRecordContext(
+        "chat",
+        [
+          makeRecord({ id: "a", ...repeated }),
+          makeRecord({ id: "b", ...repeated }),
+          makeRecord({ id: "copy", dataSourceId: "source-2", ...repeated }),
+        ],
+        scopeQuestion("meeting", 2025),
+      ),
+    );
+    expect([...context.idByRef.values()]).toEqual(["a", "b"]);
+  });
+
+  it("applies the selected dates and source kinds, keeping undated records", () => {
+    const records = [
+      ...makeYear(12),
+      makeRecord({ id: "undated", occurredOn: null }),
+      makeRecord({ id: "old", occurredOn: "2024-12-31" }),
+      makeRecord({ id: "expense", sourceKind: "expenses" }),
+    ];
+    const filter = { dateRange: { from: "2025-01-01", to: "2025-12-31" }, kinds: ["calendar" as const] };
+    const selected = ids(buildRecordContext("analysis", records, undefined, filter));
+    expect(selected).toHaveLength(13);
+    expect(selected).toContain("undated");
+    expect(selected).not.toEqual(expect.arrayContaining(["old"]));
+    expect(selected).not.toEqual(expect.arrayContaining(["expense"]));
+  });
+
+  it("lets the environment tighten the limits but not loosen them", () => {
+    vi.stubEnv("AI_MAX_RECORDS", "20");
+    expect(ready(buildRecordContext("analysis", makeYear(400))).items).toHaveLength(20);
+    vi.stubEnv("AI_MAX_RECORDS", "9999");
+    expect(ready(buildRecordContext("analysis", makeYear(400))).items).toHaveLength(300);
+    vi.unstubAllEnvs();
   });
 
   it("asks for more data when there are too few records or months", () => {

@@ -1,8 +1,24 @@
 "use client";
-// Responsibility: starts an analysis and loads its insights.
-import type { AsyncState, Insight } from "@/lib/types";
+// Responsibility: loads a project's analysis status and stored insights.
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest, toErrorDetails } from "@/lib/api-client";
+import type { AnalysisState, AsyncState } from "@/lib/types";
 
-// Placeholder: will call POST /api/analysis and GET /api/analysis/[projectId].
-export function useAnalysis(_projectId: string): AsyncState<Insight[]> {
-  return { status: "idle" };
+export function useAnalysis(projectId: string) {
+  const [state, setState] = useState<AsyncState<AnalysisState>>({ status: "loading" });
+
+  const reload = useCallback(async () => {
+    try {
+      const data = await apiRequest<AnalysisState>(`/api/analysis/${projectId}`, { projectId });
+      setState({ status: "success", data });
+    } catch (error) {
+      setState({ status: "error", error: toErrorDetails(error) });
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { state, reload };
 }

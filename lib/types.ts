@@ -62,10 +62,15 @@ export type NormalizedRecordDraft = Omit<NormalizedRecord, "id" | "projectId" | 
 
 export interface EvidenceReference {
   recordId: string;
-  /** Text copied from the record, checked by lib/ai/evidence-validator.ts. */
+  /** Text from the record. For insights the server copies it; the model never supplies it. */
   quote: string;
   /** Why this record supports the claim. */
   reason: string;
+}
+
+/** Evidence with the details a reader needs to recognise the original entry. */
+export interface SourcedEvidence extends EvidenceReference {
+  record: { title: string; occurredOn: string | null; sourceRow: number; fileName: string };
 }
 
 export interface Insight {
@@ -73,11 +78,44 @@ export interface Insight {
   projectId: string;
   type: InsightType;
   title: string;
+  /** What the records show. */
   summary: string;
+  /** What the AI makes of it. Always shown separately from the summary. */
+  interpretation: string | null;
   /** Model confidence from 0 to 1. */
   confidence: number;
   evidence: EvidenceReference[];
   createdAt: string;
+}
+
+/** An insight as returned by the API for display. */
+export interface SourcedInsight extends Omit<Insight, "evidence"> {
+  evidence: SourcedEvidence[];
+}
+
+export interface AnalysisState {
+  status: ProjectStatus;
+  insights: SourcedInsight[];
+}
+
+/** Reply to POST /api/analysis. */
+export type AnalysisResult =
+  | { status: "complete"; insightCount: number }
+  | { status: "insufficient"; message: string };
+
+export interface PreviewColumn {
+  name: string;
+  /** The name suggests personal identifiers, so the column starts excluded. */
+  isSensitive: boolean;
+}
+
+/** Reply to POST /api/uploads/preview. Nothing in it has been stored. */
+export interface UploadPreview {
+  columns: PreviewColumn[];
+  sampleRows: Record<string, string>[];
+  recordCount: number;
+  skippedCount: number;
+  dateRange: { from: string; to: string } | null;
 }
 
 export interface ActionItem {
@@ -125,12 +163,15 @@ export type ApiErrorCode =
   | "VALIDATION_ERROR"
   | "UNAUTHORIZED"
   | "NOT_FOUND"
+  | "CONFLICT"
   | "FILE_TOO_LARGE"
   | "UNSUPPORTED_FILE_TYPE"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR"
   | "NOT_IMPLEMENTED"
-  | "AI_ERROR";
+  | "AI_ERROR"
+  | "AI_TIMEOUT"
+  | "SERVICE_UNAVAILABLE";
 
 /** Body of every failed API response. */
 export interface ApiErrorBody {

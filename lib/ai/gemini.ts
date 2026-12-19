@@ -3,41 +3,63 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import type { AiPrompt } from "@/lib/ai/prompts";
-import { ApiError } from "@/lib/api-response";
+import { ApiError, missingSetting } from "@/lib/api-response";
 import { measure } from "@/lib/timing";
 
-// Alias for the current Flash model. Pin a specific version if output needs to stay stable.
-export const GEMINI_MODEL = "gemini-flash-latest";
+// Leaves time to store the result within the routes' 60-second maxDuration.
+const TIMEOUT_MS = 45_000;
+const MAX_OUTPUT_TOKENS = 8192;
 
-// Leaves time to respond within the routes' 60-second maxDuration.
-const TIMEOUT_MS = 50_000;
+function getSettings(): { apiKey: string; model: string } {
+  const { GEMINI_API_KEY: apiKey, GEMINI_MODEL: model } = process.env;
+  if (!apiKey || !model) {
+    throw missingSetting(
+      apiKey ? "GEMINI_MODEL" : "GEMINI_API_KEY",
+      "The AI service is not set up on this server yet",
+    );
+  }
+  return { apiKey, model };
+}
 
-function createGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
-  return new GoogleGenAI({ apiKey });
+/** Throws a configuration error, so a run can stop before it changes anything. */
+export function assertGeminiConfigured(): void {
+  getSettings();
+}
+
+/** Maps a failure to a safe message. The provider's own text can repeat parts of the prompt. */
+function toAiError(error: unknown, timedOut: boolean): ApiError {
+  if (timedOut) {
+    return new ApiError("AI_TIMEOUT", "The AI service took too long to reply. Your data is safe, so try again.");
+  }
+  const { status } = error as { status?: number };
+  console.error(JSON.stringify({ type: "ai_error", status }));
+  if (status === 429) {
+    return new ApiError("RATE_LIMITED", "The AI service has reached its usage limit. Wait a minute, then try again.");
+  }
+  if (status === 503) {
+    return new ApiError("AI_ERROR", "The AI service is overloaded right now. Try again shortly.");
+  }
+  return new ApiError("AI_ERROR", "The AI service could not complete this request");
 }
 
 async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string | undefined> {
-  const client = createGeminiClient();
+  const { apiKey, model } = getSettings();
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
-    const response = await client.models.generateContent({
-      model: GEMINI_MODEL,
+    const response = await new GoogleGenAI({ apiKey }).models.generateContent({
+      model,
       contents: prompt.content,
       config: {
         systemInstruction: prompt.system,
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(schema),
-        abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        abortSignal: signal,
       },
     });
     return response.text;
   } catch (error) {
-    // The provider's message is dropped on purpose: it can repeat parts of the prompt.
-    if ((error as { status?: number }).status === 429) {
-      throw new ApiError("RATE_LIMITED", "The AI service is busy. Try again in a minute.");
-    }
-    throw new ApiError("AI_ERROR", "The AI service could not complete this request");
+    throw toAiError(error, signal.aborted);
   }
 }
 

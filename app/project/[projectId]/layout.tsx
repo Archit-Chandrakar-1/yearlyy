@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { ProjectContent } from "@/components/layout/project-content";
 import { ProjectHeader } from "@/components/layout/project-header";
 import { ProjectSidebar } from "@/components/layout/project-sidebar";
+import { ProjectProvider } from "@/components/project/project-provider";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -25,11 +26,13 @@ export default async function ProjectLayout({
       >
         Skip to content
       </a>
-      <ProjectSidebar projectId={projectId} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <ProjectHeader projectId={projectId} />
-        <ProjectContent>{children}</ProjectContent>
-      </div>
+      <ProjectProvider projectId={projectId}>
+        <ProjectSidebar projectId={projectId} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ProjectHeader projectId={projectId} />
+          <ProjectContent>{children}</ProjectContent>
+        </div>
+      </ProjectProvider>
     </div>
   );
 }

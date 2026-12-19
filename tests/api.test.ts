@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withApiErrors } from "@/lib/api-response";
 import { MAX_UPLOAD_BYTES } from "@/lib/constants";
-import { checkUploadFile } from "@/lib/validators/upload";
+import { checkUploadFile } from "@/lib/validators/upload-file";
 
 describe("upload validation", () => {
   it.each([
@@ -13,6 +13,7 @@ describe("upload validation", () => {
     ["empty.csv", 0, false],
     ["invoice.pdf", 10, false],
     ["data.csv.exe", 10, false],
+    ["csv", 10, false],
   ])("%s with %i bytes: accepted is %s", (name, size, accepted) => {
     expect(checkUploadFile({ name, size }).ok).toBe(accepted);
   });

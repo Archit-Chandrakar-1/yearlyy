@@ -9,7 +9,7 @@ import { PATCH as updateShare } from "@/app/api/share/[shareId]/route";
 import { POST as preview } from "@/app/api/uploads/preview/route";
 import { POST as upload } from "@/app/api/uploads/route";
 import { prepareAnalysisContext, prepareChatContext } from "@/lib/ai/context-source";
-import { OWNER_TOKEN_HEADER } from "@/lib/constants";
+import { CONSENT_VERSION, OWNER_TOKEN_HEADER } from "@/lib/constants";
 import { createOwnerToken, requireOwner } from "@/lib/ownership";
 import { createFakeSupabase } from "./helpers/fake-supabase";
 
@@ -18,6 +18,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabaseClient: () => db.cli
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const THEIRS = "22222222-2222-4222-8222-222222222222";
+const FILTER = { dateRange: { from: "2025-01-01", to: "2025-12-31" } };
 const mine = createOwnerToken();
 const theirs = createOwnerToken();
 
@@ -58,7 +59,7 @@ describe("AI data access", () => {
   it("loads only the owner's project records", async () => {
     const owner = ownerOf(mine.token);
     for (const result of [
-      await prepareAnalysisContext(owner, MINE),
+      await prepareAnalysisContext(owner, MINE, FILTER),
       await prepareChatContext(owner, MINE, "What did I write in my journal?", 2025),
     ]) {
       if (result.status !== "ready") throw new Error(result.message);
@@ -69,7 +70,7 @@ describe("AI data access", () => {
   });
 
   it("refuses another project before reading any records", async () => {
-    await expect(prepareAnalysisContext(ownerOf(mine.token), THEIRS)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(prepareAnalysisContext(ownerOf(mine.token), THEIRS, FILTER)).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(prepareChatContext(ownerOf(mine.token), THEIRS, "journal", 2025)).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
@@ -84,13 +85,14 @@ describe("private API routes", () => {
     body.set("projectId", THEIRS);
     body.set("kind", "journal");
     body.set("file", new File(["a,b"], "a.csv"));
+    body.set("excludedColumns", "[]");
     return { method: "POST", body };
   };
   const routes: Array<[string, () => RequestInit, (request: NextRequest) => Promise<Response>]> = [
     ["GET project", () => ({}), (request) => getProject(request, projectContext)],
     ["DELETE project", () => ({}), (request) => deleteProject(request, projectContext)],
     ["GET analysis", () => ({}), (request) => getAnalysis(request, projectContext)],
-    ["POST analysis", () => json({ projectId: THEIRS }), (request) => runAnalysis(request, {})],
+    ["POST analysis", () => json({ projectId: THEIRS, consentVersion: CONSENT_VERSION }), (request) => runAnalysis(request, {})],
     ["POST chat", () => json({ projectId: THEIRS, message: "hi" }), (request) => chat(request, {})],
     ["POST action plan", () => json({ projectId: THEIRS }), (request) => createActionPlan(request, {})],
     ["POST upload", form, (request) => upload(request, {})],

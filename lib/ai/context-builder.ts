@@ -4,12 +4,13 @@
 import "server-only";
 import {
   ACTION_PLAN_POLICY,
+  getLimits,
   MAX_FIELD_CHARACTERS,
   RECORD_POLICIES,
   type RecordPurpose,
 } from "@/lib/ai/context-policy";
-import type { QuestionScope } from "@/lib/ai/question-scope";
-import { redactIdentifiers } from "@/lib/ai/redact";
+import type { DateRange, QuestionScope } from "@/lib/ai/question-scope";
+import { findNames, redactIdentifiers } from "@/lib/ai/redact";
 import type { DataSourceKind, Insight, NormalizedRecord } from "@/lib/types";
 
 export type SourceRecord = Omit<NormalizedRecord, "metadata"> & { sourceKind: DataSourceKind };
@@ -33,24 +34,25 @@ export type ContextResult =
   | { status: "ready"; context: AiContext }
   | { status: "insufficient"; message: string };
 
-function cleanValue(value: unknown): string | number | null {
+function cleanValue(value: unknown, names: string[]): string | number | null {
   if (typeof value === "number") return value;
   if (typeof value !== "string" || !value.trim()) return null;
   // Redaction patterns slow down sharply on very long text, so bound the input first, at a word
   // boundary. The final cut comes after redaction so it cannot leave part of an identifier.
   const limit = MAX_FIELD_CHARACTERS * 4;
   const bounded = value.length > limit ? value.slice(0, value.lastIndexOf(" ", limit) + 1) : value;
-  return redactIdentifiers(bounded).slice(0, MAX_FIELD_CHARACTERS) || null;
+  return redactIdentifiers(bounded, names).slice(0, MAX_FIELD_CHARACTERS) || null;
 }
 
 function toItem<Source extends object>(
   source: Source,
   fields: readonly (keyof Source & string)[],
   ref: string,
+  names: string[],
 ): ContextItem {
   const entries = fields.flatMap((field) => {
     // Dates are already validated, and must not be mistaken for an identifier.
-    const value = field === "occurredOn" ? source[field] : cleanValue(source[field]);
+    const value = field === "occurredOn" ? source[field] : cleanValue(source[field], names);
     return value === null || value === undefined ? [] : [[field, value] as const];
   });
   return { ref, fields: Object.fromEntries(entries) as ContextItem["fields"] };
@@ -61,8 +63,9 @@ function toContext<Source extends { id: string }>(
   fields: readonly (keyof Source & string)[],
   prefix: string,
   relevantCount: number,
+  names: string[] = [],
 ): AiContext {
-  const items = sources.map((source, index) => toItem(source, fields, `${prefix}${index + 1}`));
+  const items = sources.map((source, index) => toItem(source, fields, `${prefix}${index + 1}`, names));
   return {
     items,
     idByRef: new Map(sources.map((source, index) => [`${prefix}${index + 1}`, source.id])),
@@ -70,6 +73,18 @@ function toContext<Source extends { id: string }>(
     relevantCount,
   };
 }
+
+/** Data the caller selected: a date range, and optionally only some kinds of source. */
+export interface RecordFilter {
+  dateRange: DateRange;
+  kinds?: DataSourceKind[];
+}
+
+/** Undated records are kept, because the upload already limited the file to the review year. */
+const matchesFilter = (record: SourceRecord, { dateRange, kinds }: RecordFilter) =>
+  (record.occurredOn === null ||
+    (record.occurredOn >= dateRange.from && record.occurredOn <= dateRange.to)) &&
+  (!kinds?.length || kinds.includes(record.sourceKind));
 
 /** Picks `count` entries spread evenly, so a long year is not cut off at its end. */
 function sampleEvenly<Item>(items: Item[], count: number): Item[] {
@@ -109,6 +124,20 @@ function selectRelevant(records: SourceRecord[], scope: QuestionScope): SourceRe
   return dateRange || kinds.length ? inScope : [];
 }
 
+/**
+ * Drops entries already present in an earlier upload, which would look like extra evidence.
+ * Repeats within one file are kept: two identical purchases in a day can both be real.
+ */
+function removeDuplicates(records: SourceRecord[]): SourceRecord[] {
+  const firstSource = new Map<string, string>();
+  return records.filter((record) => {
+    const key = JSON.stringify([record.occurredOn, record.title, record.description, record.amount]);
+    const source = firstSource.get(key) ?? record.dataSourceId;
+    firstSource.set(key, source);
+    return source === record.dataSourceId;
+  });
+}
+
 const insufficient = (message: string): ContextResult => ({ status: "insufficient", message });
 
 /** `records` must already be limited to one project: see lib/ai/context-source.ts. */
@@ -116,9 +145,12 @@ export function buildRecordContext(
   purpose: RecordPurpose,
   records: SourceRecord[],
   scope?: QuestionScope,
+  filter?: RecordFilter,
 ): ContextResult {
   const policy = RECORD_POLICIES[purpose];
-  const relevant = scope ? selectRelevant(records, scope) : records;
+  const { maxRecords, maxCharacters } = getLimits(policy);
+  const unique = removeDuplicates(filter ? records.filter((record) => matchesFilter(record, filter)) : records);
+  const relevant = scope ? selectRelevant(unique, scope) : unique;
 
   const months = new Set(relevant.flatMap((record) => record.occurredOn?.slice(0, 7) ?? []));
   if (relevant.length < policy.minRecords || months.size < policy.minMonths) {
@@ -131,11 +163,13 @@ export function buildRecordContext(
 
   // Scoped records are ranked, so keep the best. Unscoped ones are sampled across the year.
   const pick = (count: number) => (scope ? relevant.slice(0, count) : sampleEvenly(relevant, count));
-  let count = Math.min(relevant.length, policy.maxRecords);
-  let context = toContext(pick(count), policy.fields, "r", relevant.length);
-  while (context.characters > policy.maxCharacters && count > 1) {
-    count = Math.max(1, Math.min(count - 1, Math.floor((count * policy.maxCharacters) / context.characters)));
-    context = toContext(pick(count), policy.fields, "r", relevant.length);
+  let count = Math.min(relevant.length, maxRecords);
+  // Found across the selection, so a name introduced in one record is hidden in all of them.
+  const names = findNames(pick(count).flatMap(({ title, description }) => [title, description ?? ""]));
+  let context = toContext(pick(count), policy.fields, "r", relevant.length, names);
+  while (context.characters > maxCharacters && count > 1) {
+    count = Math.max(1, Math.min(count - 1, Math.floor((count * maxCharacters) / context.characters)));
+    context = toContext(pick(count), policy.fields, "r", relevant.length, names);
   }
   return { status: "ready", context };
 }

@@ -1,0 +1,10 @@
+/* Responsibility: sliding motion for the progress bar. With reduced motion it stays still. */
+
+.bar {
+  animation: slide 1.8s var(--ease-smooth) infinite;
+}
+
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}

@@ -1,7 +1,7 @@
 // Responsibility: the only way to load records for AI use. It checks ownership, then filters by
 // project in every query. The admin client bypasses row level security, so both steps matter.
 import "server-only";
-import { buildRecordContext, type ContextResult, type SourceRecord } from "@/lib/ai/context-builder";
+import { buildRecordContext, type ContextResult, type RecordFilter, type SourceRecord } from "@/lib/ai/context-builder";
 import { MAX_CANDIDATE_RECORDS } from "@/lib/ai/context-policy";
 import { scopeQuestion, type QuestionScope } from "@/lib/ai/question-scope";
 import { assertProjectOwner, type Owner } from "@/lib/ownership";
@@ -64,11 +64,15 @@ const describeContext = (result: ContextResult) =>
     ? { records: result.context.items.length, contextCharacters: result.context.characters }
     : { records: 0, contextCharacters: 0 };
 
-export async function prepareAnalysisContext(owner: Owner, projectId: string): Promise<ContextResult> {
+export async function prepareAnalysisContext(
+  owner: Owner,
+  projectId: string,
+  filter: RecordFilter,
+): Promise<ContextResult> {
   await assertProjectOwner(owner, projectId);
   return measure(
     "ai.context.analysis",
-    async () => buildRecordContext("analysis", await loadRecords(projectId)),
+    async () => buildRecordContext("analysis", await loadRecords(projectId), undefined, filter),
     describeContext,
   );
 }

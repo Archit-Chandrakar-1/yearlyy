@@ -1,42 +1,76 @@
 // Responsibility: in-memory stand-in for the parts of the Supabase client the app uses. It
 // applies filters for real, so a missing project filter makes the isolation tests fail.
 type Row = Record<string, unknown>;
+type Reply = { data: Row[]; error: null };
 
 export function createFakeSupabase(tables: Record<string, Row[]>) {
   return {
     from(table: string) {
+      const rowsOf = () => (tables[table] ??= []);
       const filters: Array<(row: Row) => boolean> = [];
       let columns: string[] | null = null;
       let window: [number, number] | null = null;
+      let change: ((matching: Row[]) => Row[]) | null = null;
 
-      const run = () => {
-        let rows = (tables[table] ?? []).filter((row) => filters.every((matches) => matches(row)));
+      const run = (): Row[] => {
+        const matching = rowsOf().filter((row) => filters.every((matches) => matches(row)));
+        let rows = change ? change(matching) : matching;
         if (window) rows = rows.slice(window[0], window[1] + 1);
         const selected = columns;
-        if (selected) rows = rows.map((row) => Object.fromEntries(selected.map((name) => [name, row[name]])));
-        return rows;
+        return selected
+          ? rows.map((row) => Object.fromEntries(selected.map((name) => [name, row[name]])))
+          : rows;
       };
       const where = (matches: (row: Row) => boolean) => {
         filters.push(matches);
         return query;
+      };
+      const compare = (row: Row, condition: string) => {
+        const [, name, operator, value] = /^(\w+)\.(neq|lt)\.(.+)$/.exec(condition)!;
+        return operator === "neq" ? row[name] !== value : String(row[name]) < value;
       };
       const query = {
         select(list: string) {
           columns = list.split(",").map((name) => name.trim());
           return query;
         },
+        insert(input: Row | Row[]) {
+          change = () => {
+            const added = [input].flat().map((row) => ({
+              id: crypto.randomUUID(),
+              created_at: new Date().toISOString(),
+              ...row,
+            }));
+            rowsOf().push(...added);
+            return added;
+          };
+          return query;
+        },
+        update(values: Row) {
+          change = (matching) => matching.map((row) => Object.assign(row, values));
+          return query;
+        },
+        delete() {
+          change = (matching) => {
+            tables[table] = rowsOf().filter((row) => !matching.includes(row));
+            return matching;
+          };
+          return query;
+        },
         eq: (name: string, value: unknown) => where((row) => row[name] === value),
+        neq: (name: string, value: unknown) => where((row) => row[name] !== value),
         in: (name: string, values: unknown[]) => where((row) => values.includes(row[name])),
         gte: (name: string, value: string) => where((row) => String(row[name]) >= value),
         lte: (name: string, value: string) => where((row) => String(row[name]) <= value),
+        or: (text: string) => where((row) => text.split(",").some((condition) => compare(row, condition))),
         order: () => query,
         range(from: number, to: number) {
           window = [from, to];
           return query;
         },
         maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
-        then: (resolve: (value: { data: Row[]; error: null }) => unknown) =>
-          resolve({ data: run(), error: null }),
+        single: async () => ({ data: run()[0] ?? null, error: null }),
+        then: (resolve: (value: Reply) => unknown) => resolve({ data: run(), error: null }),
       };
       return query;
     },

@@ -2,7 +2,7 @@
 // for the request, then parse the reply with the same schema before trusting it.
 import "server-only";
 import { z } from "zod";
-import { ACTION_PRIORITIES, INSIGHT_TYPES, QUARTERS } from "@/lib/constants";
+import { ACTION_PRIORITIES, QUARTERS } from "@/lib/constants";
 
 export const evidenceReferenceSchema = z.object({
   recordId: z.string().describe("ID of a record supplied in the prompt"),
@@ -10,17 +10,27 @@ export const evidenceReferenceSchema = z.object({
   reason: z.string().min(1).describe("Why the record supports the claim"),
 });
 
-export const insightOutputSchema = z.object({
-  type: z.enum(INSIGHT_TYPES),
-  title: z.string().min(1),
-  summary: z.string().min(1),
+const evidenceIdsSchema = z.array(z.string()).describe('"ref" values of the records used');
+
+const analysisItemSchema = z.object({
+  title: z.string().trim().min(1).describe("Short headline"),
+  observed_fact: z.string().trim().min(1).describe("Only what the cited records state"),
+  interpretation: z.string().trim().min(1).describe("What it may mean, worded as a possibility"),
   confidence: z.number().min(0).max(1),
-  evidence: z.array(evidenceReferenceSchema).min(1),
+  evidence_ids: evidenceIdsSchema,
 });
 
+// Sections may be empty: forcing a minimum would push the model to invent content.
 export const analysisOutputSchema = z.object({
-  // May be empty: forcing a minimum would push the model to invent insights.
-  insights: z.array(insightOutputSchema),
+  year_summary: z.object({ text: z.string().trim(), evidence_ids: evidenceIdsSchema }),
+  achievements: z.array(analysisItemSchema),
+  patterns: z.array(analysisItemSchema),
+  difficult_periods: z.array(analysisItemSchema),
+  turning_points: z.array(analysisItemSchema),
+  blind_spots: z.array(analysisItemSchema),
+  recommendations: z.array(analysisItemSchema),
+  confidence: z.number().min(0).max(1).describe("Confidence in the analysis as a whole"),
+  insufficient_evidence: z.boolean().describe("True when the records cannot support an analysis"),
 });
 
 export const chatOutputSchema = z.object({

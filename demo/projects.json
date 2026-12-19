@@ -1,0 +1,39 @@
+{
+  "projects": [
+    {
+      "project": "Mobile app redesign",
+      "completed": "2026-04-14",
+      "status": "Shipped",
+      "outcome": "New app live after a three-week delay",
+      "hours": 310
+    },
+    {
+      "project": "Design system cleanup",
+      "completed": "2026-06-30",
+      "status": "Shipped",
+      "outcome": "Removed 40 duplicate components",
+      "hours": 85
+    },
+    {
+      "project": "Accessibility audit",
+      "completed": "2026-08-28",
+      "status": "Shipped",
+      "outcome": "Fixed 22 issues",
+      "hours": 60
+    },
+    {
+      "project": "Personal portfolio site",
+      "completed": "2026-09-20",
+      "status": "Abandoned",
+      "outcome": "Started twice and never published",
+      "hours": 24
+    },
+    {
+      "project": "Designer hiring",
+      "completed": "2026-11-27",
+      "status": "Shipped",
+      "outcome": "Hired two designers",
+      "hours": 45
+    }
+  ]
+}
