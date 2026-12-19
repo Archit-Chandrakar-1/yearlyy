@@ -9,7 +9,6 @@ import {
   Upload,
   type LucideIcon,
 } from "lucide-react";
-import { APP_NAME } from "@/lib/constants";
 
 export interface ProjectNavItem {
   /** Route segment after /project/[projectId]/ */
@@ -22,7 +21,7 @@ export const PROJECT_NAV_ITEMS: ProjectNavItem[] = [
   { segment: "dashboard", label: "Home", icon: Home },
   { segment: "upload", label: "Upload Data", icon: Upload },
   { segment: "insights", label: "Insights", icon: ChartNoAxesCombined },
-  { segment: "chat", label: `Ask ${APP_NAME}`, icon: MessageCircle },
+  { segment: "chat", label: "Ask Yearlyy", icon: MessageCircle },
   { segment: "action-plan", label: "Action Plan", icon: Target },
   { segment: "review", label: "My Review", icon: Sparkles },
 ];

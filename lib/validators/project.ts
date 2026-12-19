@@ -1,7 +1,7 @@
 // Responsibility: Zod schemas for project-scoped API inputs (everything except file uploads).
 // Safe to import from client components for form validation.
 import { z } from "zod";
-import { CONSENT_VERSION, MAX_CHAT_MESSAGE_LENGTH, PROJECT_FOCUSES } from "@/lib/constants";
+import { CHAT_CONSENT_VERSION, CONSENT_VERSION, MAX_QUESTION_LENGTH, PROJECT_FOCUSES } from "@/lib/constants";
 
 // POST /api/projects
 export const createProjectSchema = z.object({
@@ -11,7 +11,7 @@ export const createProjectSchema = z.object({
   goals: z.string().trim().max(2000).optional(),
 });
 
-// Route params for /api/projects/[projectId] and /api/analysis/[projectId]
+// Route params for /api/projects, /api/analysis and /api/chat with [projectId]
 export const projectParamsSchema = z.object({ projectId: z.uuid() });
 
 // POST /api/analysis
@@ -24,7 +24,9 @@ export const runAnalysisSchema = z.object({
 // POST /api/chat
 export const chatRequestSchema = z.object({
   projectId: z.uuid(),
-  message: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
+  question: z.string().trim().min(3, "Ask a full question").max(MAX_QUESTION_LENGTH),
+  // Needed only until consent has been recorded for the project.
+  consentVersion: z.literal(CHAT_CONSENT_VERSION).optional(),
 });
 
 // POST /api/action-plan

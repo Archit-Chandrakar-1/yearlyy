@@ -19,7 +19,7 @@ export default async function ProjectLayout({
 }) {
   const { projectId } = await params;
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="flex h-dvh overflow-clip">
       <a
         href="#project-content"
         className="sr-only z-10 rounded-full bg-dark px-5 py-3 text-light focus:not-sr-only focus:!absolute focus:left-4 focus:top-4 focus:!px-5 focus:!py-3"

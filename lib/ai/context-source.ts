@@ -49,7 +49,8 @@ async function loadRecords(projectId: string, scope?: QuestionScope): Promise<So
         title: row.title,
         description: row.description,
         category: row.category,
-        amount: row.amount,
+        // Postgres numerics can arrive as text.
+        amount: row.amount === null ? null : Number(row.amount),
         currency: row.currency,
         sourceKind: kindById.get(row.data_source_id)!,
       });
@@ -85,7 +86,7 @@ export async function prepareChatContext(
 ): Promise<ContextResult> {
   await assertProjectOwner(owner, projectId);
   const scope = scopeQuestion(question, year);
-  const purpose = scope.kinds.includes("expenses") ? "chatMoney" : "chat";
+  const purpose = scope.kinds.includes("expenses") ? "chatMoney" : scope.isBroad ? "chatBroad" : "chat";
   return measure(
     "ai.context.chat",
     async () => buildRecordContext(purpose, await loadRecords(projectId, scope), scope),

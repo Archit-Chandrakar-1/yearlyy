@@ -74,7 +74,7 @@ function Insights({ project, dataSources }: ProjectData) {
           </li>
         ))}
       </ul>
-      {selected && <EvidenceDrawer insight={selected} onClose={() => setSelected(null)} />}
+      {selected && <EvidenceDrawer title={selected.title} evidence={selected.evidence} onClose={() => setSelected(null)} />}
     </div>
   );
 }

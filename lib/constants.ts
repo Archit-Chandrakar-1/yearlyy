@@ -25,10 +25,13 @@ export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const MAX_RECORDS_PER_FILE = 5000;
 export const MAX_COLUMNS_PER_FILE = 100;
 
+// Change this whenever the notice in components/chat/chat-notice.tsx changes.
+export const CHAT_CONSENT_VERSION = "2026-12-19";
+
 // Change this whenever the wording in components/analysis/consent-notice.tsx changes.
 export const CONSENT_VERSION = "2026-12-19.2";
 
-export const MAX_CHAT_MESSAGE_LENGTH = 2000;
+export const MAX_QUESTION_LENGTH = 500;
 
 // Header that carries the anonymous owner token on private API requests.
 export const OWNER_TOKEN_HEADER = "x-owner-token";

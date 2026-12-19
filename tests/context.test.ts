@@ -30,6 +30,38 @@ describe("relevance", () => {
     expect(ask("What did I spend in November?").status).toBe("insufficient");
   });
 
+  it.each([
+    "Which month was my most productive?",
+    "What were my biggest achievements?",
+    "What patterns reduced my productivity?",
+    "What were my most difficult periods?",
+    "What should I improve next year?",
+  ])("answers '%s' from a spread of the year, without expenses", (question) => {
+    const records = [
+      ...makeYear(300).sort((a, b) => a.occurredOn!.localeCompare(b.occurredOn!)),
+      ...makeYear(20, { title: "Reduced price shoes", sourceKind: "expenses", amount: 5 }).map((record) => ({ ...record, id: `money-${record.id}` })),
+    ];
+    const context = ready(buildRecordContext("chatBroad", records, scopeQuestion(question, 2025)));
+    expect(context.items).toHaveLength(RECORD_POLICIES.chatBroad.maxRecords);
+    expect([...context.idByRef.values()].some((id) => id.startsWith("money"))).toBe(false);
+    expect(new Set(context.items.map((item) => String(item.fields.occurredOn).slice(0, 7))).size).toBe(12);
+    expect(context.totals?.entriesByMonth["2025-03"]).toBe(25);
+  });
+
+  it("totals spending over every match, even those too many to send", () => {
+    const records = [
+      ...makeYear(100, { sourceKind: "expenses", category: "Food", title: "Snack", amount: 10.1, currency: "INR" }),
+      makeRecord({ id: "desk", sourceKind: "expenses", category: "Home", title: "Desk", amount: 900, currency: "INR" }),
+    ];
+    const context = ready(buildRecordContext("chatMoney", records, scopeQuestion("Where did I spend the most money?", 2025)));
+    expect(context.items).toHaveLength(RECORD_POLICIES.chatMoney.maxRecords);
+    expect(context.items[0].fields.title).toBe("Desk");
+    expect(context.totals?.spending).toEqual([
+      { group: "Food", currency: "INR", total: 1010, entries: 100 },
+      { group: "Home", currency: "INR", total: 900, entries: 1 },
+    ]);
+  });
+
   it("only reads 'may' as a month when it is used as one", () => {
     expect(scopeQuestion("What may I have missed?", 2025).dateRange).toBeNull();
     expect(scopeQuestion("What happened in May?", 2025).dateRange).toEqual({

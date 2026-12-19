@@ -3,7 +3,7 @@ import { buildActionPlanContext, buildRecordContext } from "@/lib/ai/context-bui
 import { answerQuestion, generateActionPlan, generateInsights } from "@/lib/ai/grounded";
 import { buildAnalysisPrompt, buildChatPrompt } from "@/lib/ai/prompts";
 import { scopeQuestion } from "@/lib/ai/question-scope";
-import { makeAnalysisItem, makeAnalysisReply, makeInsight, makeRecord, makeYear } from "./helpers/records";
+import { makeAnalysisItem, makeAnalysisReply, makeChatReply, makeInsight, makeRecord, makeYear } from "./helpers/records";
 
 const generateContent = vi.hoisted(() => vi.fn());
 vi.mock("@google/genai", () => ({
@@ -14,7 +14,6 @@ vi.mock("@google/genai", () => ({
 
 const reply = (body: unknown) => generateContent.mockResolvedValue({ text: JSON.stringify(body) });
 const OBJECTIVE = { year: 2025, focus: "both" as const, goals: null };
-const good = { recordId: "r2", quote: "team  MEETING", reason: "A meeting" };
 
 beforeEach(() => {
   generateContent.mockReset();
@@ -53,6 +52,28 @@ describe("evidence validation", () => {
     expect(result.status === "ok" && result.data.map(({ type }) => type)).toEqual(["pattern"]);
   });
 
+  it("removes a claim without valid evidence, and anything that may have repeated it", async () => {
+    reply(
+      makeChatReply({
+        answer: [
+          { statement: "There was a team meeting in March.", evidence_ids: ["r1", "r99"] },
+          { statement: "You won an award.", evidence_ids: ["r99"] },
+        ],
+      }),
+    );
+    const prepared = buildRecordContext("chat", [makeRecord()], scopeQuestion("meetings", 2025));
+    const result = await answerQuestion("meetings", prepared);
+    expect(result).toMatchObject({
+      status: "ok",
+      data: {
+        text: "There was a team meeting in March.",
+        shortSummary: null,
+        interpretation: null,
+        evidence: [{ recordId: "record-1", title: "Team meeting" }],
+      },
+    });
+  });
+
   it("drops actions that cite insights which were not supplied", async () => {
     const action = { title: "Rest", rationale: "Busy", priority: "high", quarter: "Q1", successMetric: "1 day off" };
     reply({ summary: "Plan", items: [{ ...action, insightIds: ["i1"] }, { ...action, insightIds: ["i9"] }] });
@@ -79,9 +100,14 @@ describe("insufficient evidence", () => {
   });
 
   it("says so when the model cannot answer, or answers without valid evidence", async () => {
-    reply({ answerable: false, answer: "Not in the data", evidence: [] });
+    reply(makeChatReply({ insufficient_evidence: true, limitations: "No awards are recorded." }));
+    expect(await answerQuestion("meetings", context)).toMatchObject({
+      status: "insufficient",
+      message: expect.stringMatching(/Insufficient evidence.*No awards are recorded/),
+    });
+    reply(makeChatReply({ answer: [{ statement: "You won an award", evidence_ids: ["r7"] }] }));
     expect((await answerQuestion("meetings", context)).status).toBe("insufficient");
-    reply({ answerable: true, answer: "You won an award", evidence: [{ ...good, recordId: "r7" }] });
+    reply(makeChatReply({ answer: [{ statement: "You won an award", evidence_ids: [] }] }));
     expect((await answerQuestion("meetings", context)).status).toBe("insufficient");
   });
 });
@@ -106,6 +132,13 @@ describe("prompt injection", () => {
     expect(content.match(/<\/question>/g)).toHaveLength(1);
     expect(content).not.toContain("asha@example.com");
   });
+
+  it("hides a name in the question when the records hide it", () => {
+    const records = [makeRecord({ title: "Lunch with Ravi" })];
+    const result = buildRecordContext("chat", records, scopeQuestion("What did Ravi and I do?", 2025));
+    if (result.status !== "ready") throw new Error("Expected a context");
+    expect(buildChatPrompt("What did Ravi and I do?", result.context).content).not.toContain("Ravi");
+  });
 });
 
 describe("model failures", () => {
@@ -128,9 +161,28 @@ describe("model failures", () => {
   ])("maps status %i to %s without repeating the provider's message", async (status, code) => {
     const logs = vi.spyOn(console, "error").mockImplementation(() => {});
     generateContent.mockRejectedValue(Object.assign(new Error("Bad request: my private diary"), { status }));
-    const error = await run().catch((failure) => failure);
+    vi.useFakeTimers();
+    const outcome = run().catch((failure) => failure);
+    await vi.runAllTimersAsync();
+    const error = await outcome;
+    vi.useRealTimers();
     expect(error.code).toBe(code);
     expect(error.message + JSON.stringify(logs.mock.calls)).not.toMatch(/diary/);
+  });
+
+  it("retries a brief overload, but not a usage limit", async () => {
+    vi.useFakeTimers();
+    const answer = { text: JSON.stringify(makeAnalysisReply({ patterns: [makeAnalysisItem(["r1"])] })) };
+    generateContent.mockRejectedValueOnce(Object.assign(new Error(), { status: 503 })).mockResolvedValueOnce(answer);
+    const result = run();
+    await vi.runAllTimersAsync();
+    expect((await result).status).toBe("ok");
+
+    generateContent.mockReset().mockRejectedValue(Object.assign(new Error(), { status: 429 }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(run()).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("reports a timeout", async () => {

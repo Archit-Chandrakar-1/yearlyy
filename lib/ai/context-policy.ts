@@ -30,6 +30,8 @@ export const RECORD_POLICIES = {
     minMonths: 3,
   },
   chat: { fields: BASE_FIELDS, maxRecords: 40, maxCharacters: 12_000, minRecords: 1, minMonths: 0 },
+  // Used for questions about the whole year, which a handful of entries cannot answer.
+  chatBroad: { fields: BASE_FIELDS, maxRecords: 100, maxCharacters: 25_000, minRecords: 3, minMonths: 0 },
   // Used for questions about money, the only ones that need amounts.
   chatMoney: {
     fields: [...BASE_FIELDS, ...MONEY_FIELDS],

@@ -11,7 +11,8 @@ export function ProjectContent({ children }: { children: ReactNode }) {
       key={usePathname()}
       id="project-content"
       tabIndex={-1}
-      className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+      // Positioned, so visually hidden text inside scrolls with the page and cannot stretch the shell.
+      className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
     >
       <PageContainer>{children}</PageContainer>
     </main>

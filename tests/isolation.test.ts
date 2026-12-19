@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAnalysis } from "@/app/api/analysis/[projectId]/route";
 import { POST as runAnalysis } from "@/app/api/analysis/route";
 import { POST as createActionPlan } from "@/app/api/action-plan/route";
+import { GET as getChat } from "@/app/api/chat/[projectId]/route";
 import { POST as chat } from "@/app/api/chat/route";
 import { DELETE as deleteProject, GET as getProject } from "@/app/api/projects/[projectId]/route";
 import { PATCH as updateShare } from "@/app/api/share/[shareId]/route";
@@ -93,7 +94,8 @@ describe("private API routes", () => {
     ["DELETE project", () => ({}), (request) => deleteProject(request, projectContext)],
     ["GET analysis", () => ({}), (request) => getAnalysis(request, projectContext)],
     ["POST analysis", () => json({ projectId: THEIRS, consentVersion: CONSENT_VERSION }), (request) => runAnalysis(request, {})],
-    ["POST chat", () => json({ projectId: THEIRS, message: "hi" }), (request) => chat(request, {})],
+    ["POST chat", () => json({ projectId: THEIRS, question: "What happened?" }), (request) => chat(request, {})],
+    ["GET chat", () => ({}), (request) => getChat(request, projectContext)],
     ["POST action plan", () => json({ projectId: THEIRS }), (request) => createActionPlan(request, {})],
     ["POST upload", form, (request) => upload(request, {})],
     ["POST preview", form, (request) => preview(request, {})],

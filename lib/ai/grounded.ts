@@ -1,8 +1,8 @@
 // Responsibility: runs each AI task end to end: sufficiency check, prompt, model call, schema
 // validation and evidence validation. Route handlers should call these, never Gemini directly.
 import "server-only";
-import type { ContextResult } from "@/lib/ai/context-builder";
-import { resolveEvidenceIds, validateEvidence } from "@/lib/ai/evidence-validator";
+import type { AiContext, ContextResult } from "@/lib/ai/context-builder";
+import { resolveEvidenceIds } from "@/lib/ai/evidence-validator";
 import { generateStructured } from "@/lib/ai/gemini";
 import {
   buildActionPlanPrompt,
@@ -17,7 +17,8 @@ import {
   type ActionPlanOutput,
   type AnalysisOutput,
 } from "@/lib/ai/schemas";
-import type { EvidenceReference, Insight, InsightType } from "@/lib/types";
+import { MAX_QUESTION_LENGTH } from "@/lib/constants";
+import type { ChatAnswer, EvidenceReference, Insight, InsightType } from "@/lib/types";
 
 export type Grounded<Data> = { status: "ok"; data: Data } | { status: "insufficient"; message: string };
 
@@ -87,19 +88,60 @@ export async function generateInsights(
   return { status: "ok", data: [...summary, ...insights] };
 }
 
-export async function answerQuestion(
-  question: string,
-  prepared: ContextResult,
-): Promise<Grounded<{ answer: string; evidence: EvidenceReference[] }>> {
+export interface GroundedAnswer extends Omit<ChatAnswer, "evidence" | "isInsufficient"> {
+  text: string;
+  evidence: ContextEvidence[];
+}
+
+/** Evidence as the AI saw it: the title and quote are the redacted versions. */
+export type ContextEvidence = Pick<EvidenceReference, "recordId" | "quote"> & { title: string };
+
+const MAX_STATEMENTS = 5;
+const MAX_ANSWER_EVIDENCE = 10;
+const MAX_FOLLOW_UPS = 3;
+
+function describeEvidence(ids: string[], context: AiContext): ContextEvidence[] {
+  const fieldsById = new Map(context.items.map(({ ref, fields }) => [context.idByRef.get(ref), fields]));
+  return resolveEvidenceIds(ids, context).map(({ recordId, quote }) => {
+    const { title, amount, currency } = fieldsById.get(recordId) ?? {};
+    const price = amount === undefined ? "" : ` (${[currency, amount].filter(Boolean).join(" ")})`;
+    return { recordId, title: String(title ?? "Entry"), quote: `${quote}${price}` };
+  });
+}
+
+/** Removes any statement that cites nothing it was given, then answers only with what is left. */
+export async function answerQuestion(question: string, prepared: ContextResult): Promise<Grounded<GroundedAnswer>> {
   if (prepared.status === "insufficient") return prepared;
   const { context } = prepared;
   const output = await generateStructured(buildChatPrompt(question, context), chatOutputSchema);
 
-  const evidence = validateEvidence(output.evidence, context);
-  if (!output.answerable || !evidence.length) {
-    return insufficient("Insufficient evidence: your uploaded data does not answer this question.");
+  const statements = output.answer.slice(0, MAX_STATEMENTS);
+  const supported = statements.filter(({ evidence_ids: ids }) => ids.some((id) => context.idByRef.has(id)));
+  if (output.insufficient_evidence || !supported.length) {
+    return insufficient(
+      ["Insufficient evidence: your uploaded data doesn’t answer this question.", output.limitations]
+        .filter(Boolean)
+        .join(" "),
+    );
   }
-  return { status: "ok", data: { answer: output.answer, evidence } };
+
+  const isComplete = supported.length === statements.length;
+  const ids = [...supported.flatMap((statement) => statement.evidence_ids), ...output.evidence_ids];
+  return {
+    status: "ok",
+    data: {
+      text: supported.map(({ statement }) => statement).join("\n\n"),
+      // Both can repeat a statement that was just removed.
+      shortSummary: (isComplete && output.short_summary) || null,
+      interpretation: (isComplete && output.interpretation) || null,
+      limitations: output.limitations || null,
+      confidence: output.confidence,
+      followUpQuestions: output.suggested_follow_up_questions
+        .filter((followUp) => followUp && followUp.length <= MAX_QUESTION_LENGTH)
+        .slice(0, MAX_FOLLOW_UPS),
+      evidence: describeEvidence(ids, context).slice(0, MAX_ANSWER_EVIDENCE),
+    },
+  };
 }
 
 export async function generateActionPlan(prepared: ContextResult): Promise<Grounded<ActionPlanOutput>> {

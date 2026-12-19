@@ -1,15 +1,21 @@
 "use client";
-// Responsibility: panel listing the source entries and quotes behind an insight.
+// Responsibility: panel listing the source entries and quotes behind an insight or answer.
 import { Modal } from "@/components/ui/modal";
 import { formatDate } from "@/lib/labels";
-import type { SourcedInsight } from "@/lib/types";
+import type { SourcedEvidence } from "@/lib/types";
 
-export function EvidenceDrawer({ insight, onClose }: { insight: SourcedInsight; onClose: () => void }) {
+interface EvidenceDrawerProps {
+  title: string;
+  evidence: SourcedEvidence[];
+  onClose: () => void;
+}
+
+export function EvidenceDrawer({ title, evidence, onClose }: EvidenceDrawerProps) {
   return (
-    <Modal title={insight.title} onClose={onClose}>
-      <p className="text-dark/75">These entries from your data support this insight.</p>
+    <Modal title={title} onClose={onClose}>
+      <p className="text-dark/75">This is based on these entries from your data.</p>
       <ul className="mt-6 space-y-4">
-        {insight.evidence.map(({ recordId, quote, reason, record }, index) => (
+        {evidence.map(({ recordId, quote, reason, record }, index) => (
           <li key={`${recordId}-${index}`} className="rounded-2xl border border-subtle bg-background p-5">
             <p className="break-words font-semibold">{record.title}</p>
             <blockquote className="mt-3 break-words border-l-4 border-primary pl-4">{quote}</blockquote>

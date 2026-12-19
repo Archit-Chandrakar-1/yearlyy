@@ -65,3 +65,16 @@ export const makeAnalysisItem = (evidenceIds: string[], title = "Regular meeting
   confidence: 0.7,
   evidence_ids: evidenceIds,
 });
+
+/** A complete, valid Gemini chat reply. */
+export const makeChatReply = (overrides: object = {}) => ({
+  short_summary: "You met every month.",
+  answer: [{ statement: "There was a team meeting in March.", evidence_ids: ["r1"] }],
+  interpretation: "Staying in touch may matter to you.",
+  evidence_ids: ["r1"],
+  confidence: 0.8,
+  limitations: "",
+  insufficient_evidence: false,
+  suggested_follow_up_questions: ["Which meetings were in June?"],
+  ...overrides,
+});

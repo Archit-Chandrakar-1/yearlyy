@@ -137,13 +137,30 @@ export interface ActionPlan {
   createdAt: string;
 }
 
+/** The checked parts of an answer, other than its text. */
+export interface ChatAnswer {
+  /** Null when part of the answer was rejected, since the summary may have relied on it. */
+  shortSummary: string | null;
+  interpretation: string | null;
+  limitations: string | null;
+  confidence: number;
+  isInsufficient: boolean;
+  followUpQuestions: string[];
+  /** Titles and quotes are the redacted versions the AI was given. */
+  evidence: SourcedEvidence[];
+}
+
 export interface ChatMessage {
   id: string;
-  projectId: string;
-  role: "user" | "assistant";
   content: string;
-  evidence: EvidenceReference[];
   createdAt: string;
+  /** Null for the user's own questions. */
+  answer: ChatAnswer | null;
+}
+
+export interface ChatHistory {
+  messages: ChatMessage[];
+  hasConsent: boolean;
 }
 
 export interface ReviewSlide {

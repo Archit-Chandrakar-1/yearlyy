@@ -8,6 +8,7 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
     from(table: string) {
       const rowsOf = () => (tables[table] ??= []);
       const filters: Array<(row: Row) => boolean> = [];
+      const sorts: Array<(a: Row, b: Row) => number> = [];
       let columns: string[] | null = null;
       let window: [number, number] | null = null;
       let change: ((matching: Row[]) => Row[]) | null = null;
@@ -15,6 +16,9 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
       const run = (): Row[] => {
         const matching = rowsOf().filter((row) => filters.every((matches) => matches(row)));
         let rows = change ? change(matching) : matching;
+        if (sorts.length) {
+          rows = [...rows].sort((a, b) => sorts.reduce((result, sort) => result || sort(a, b), 0));
+        }
         if (window) rows = rows.slice(window[0], window[1] + 1);
         const selected = columns;
         return selected
@@ -63,7 +67,14 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
         gte: (name: string, value: string) => where((row) => String(row[name]) >= value),
         lte: (name: string, value: string) => where((row) => String(row[name]) <= value),
         or: (text: string) => where((row) => text.split(",").some((condition) => compare(row, condition))),
-        order: () => query,
+        order(name: string, { ascending = true } = {}) {
+          sorts.push((a, b) => String(a[name]).localeCompare(String(b[name])) * (ascending ? 1 : -1));
+          return query;
+        },
+        limit(count: number) {
+          window = [0, count - 1];
+          return query;
+        },
         range(from: number, to: number) {
           window = [from, to];
           return query;

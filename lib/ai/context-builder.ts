@@ -28,6 +28,15 @@ export interface AiContext {
   characters: number;
   /** Relevant items found, which can be more than the number sent. */
   relevantCount: number;
+  /** People's names hidden in this context, so they can be hidden in the question as well. */
+  names: string[];
+  /** Totals over every relevant record, worked out here because models add up unreliably. */
+  totals: ContextTotals | null;
+}
+
+export interface ContextTotals {
+  entriesByMonth: Record<string, number>;
+  spending?: Array<{ group: string; currency: string; total: number; entries: number }>;
 }
 
 export type ContextResult =
@@ -71,6 +80,8 @@ function toContext<Source extends { id: string }>(
     idByRef: new Map(sources.map((source, index) => [`${prefix}${index + 1}`, source.id])),
     characters: JSON.stringify(items).length,
     relevantCount,
+    names,
+    totals: null,
   };
 }
 
@@ -100,8 +111,15 @@ function countKeywordMatches(record: SourceRecord, stems: string[]): number {
   return stems.filter((stem) => words.some((word) => word.startsWith(stem))).length;
 }
 
-function selectRelevant(records: SourceRecord[], scope: QuestionScope): SourceRecord[] {
-  const { dateRange, kinds, keywords } = scope;
+interface Selection {
+  /** Best matches, most relevant first. */
+  ranked: SourceRecord[];
+  /** Also relevant, with none better than another, so these are sampled evenly. */
+  unranked: SourceRecord[];
+}
+
+function selectRelevant(records: SourceRecord[], scope: QuestionScope): Selection {
+  const { dateRange, kinds, keywords, isBroad } = scope;
   const inScope = records.filter(
     (record) =>
       (!dateRange ||
@@ -117,11 +135,47 @@ function selectRelevant(records: SourceRecord[], scope: QuestionScope): SourceRe
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score)
     .map(({ record }) => record);
-  if (matches.length) return matches;
+  if (isBroad) {
+    const matched = new Set(matches);
+    return { ranked: matches, unranked: inScope.filter((record) => !matched.has(record)) };
+  }
+  if (matches.length) return { ranked: matches, unranked: [] };
 
   // A date or source kind narrows the data by itself. With neither, nothing is relevant, and
   // sending everything "just in case" is exactly what this module exists to prevent.
-  return dateRange || kinds.length ? inScope : [];
+  if (!dateRange && !kinds.length) return { ranked: [], unranked: [] };
+  // For money, the largest entries say the most.
+  if (kinds.includes("expenses")) {
+    const bySize = [...inScope].sort((a, b) => Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0));
+    return { ranked: bySize, unranked: [] };
+  }
+  return { ranked: [], unranked: inScope };
+}
+
+const MAX_SPENDING_GROUPS = 12;
+
+function getTotals(records: SourceRecord[], includeSpending: boolean, names: string[]): ContextTotals {
+  const entriesByMonth: Record<string, number> = {};
+  const spending = new Map<string, { group: string; currency: string; total: number; entries: number }>();
+
+  for (const { occurredOn, category, title, amount, currency } of records) {
+    if (occurredOn) {
+      const month = occurredOn.slice(0, 7);
+      entriesByMonth[month] = (entriesByMonth[month] ?? 0) + 1;
+    }
+    if (!includeSpending || amount === null) continue;
+    const group = String(cleanValue(category ?? title, names));
+    const key = JSON.stringify([group, currency]);
+    const row = spending.get(key) ?? { group, currency: currency ?? "unknown", total: 0, entries: 0 };
+    spending.set(key, { ...row, total: row.total + amount, entries: row.entries + 1 });
+  }
+
+  if (!includeSpending) return { entriesByMonth };
+  const largest = [...spending.values()]
+    .sort((a, b) => Math.abs(b.total) - Math.abs(a.total))
+    .slice(0, MAX_SPENDING_GROUPS)
+    .map((row) => ({ ...row, total: Math.round(row.total * 100) / 100 }));
+  return { entriesByMonth, spending: largest };
 }
 
 /**
@@ -150,7 +204,8 @@ export function buildRecordContext(
   const policy = RECORD_POLICIES[purpose];
   const { maxRecords, maxCharacters } = getLimits(policy);
   const unique = removeDuplicates(filter ? records.filter((record) => matchesFilter(record, filter)) : records);
-  const relevant = scope ? selectRelevant(unique, scope) : unique;
+  const { ranked, unranked } = scope ? selectRelevant(unique, scope) : { ranked: [], unranked: unique };
+  const relevant = [...ranked, ...unranked];
 
   const months = new Set(relevant.flatMap((record) => record.occurredOn?.slice(0, 7) ?? []));
   if (relevant.length < policy.minRecords || months.size < policy.minMonths) {
@@ -161,8 +216,10 @@ export function buildRecordContext(
     );
   }
 
-  // Scoped records are ranked, so keep the best. Unscoped ones are sampled across the year.
-  const pick = (count: number) => (scope ? relevant.slice(0, count) : sampleEvenly(relevant, count));
+  const pick = (count: number) => [
+    ...ranked.slice(0, count),
+    ...sampleEvenly(unranked, Math.max(0, count - ranked.length)),
+  ];
   let count = Math.min(relevant.length, maxRecords);
   // Found across the selection, so a name introduced in one record is hidden in all of them.
   const names = findNames(pick(count).flatMap(({ title, description }) => [title, description ?? ""]));
@@ -171,6 +228,7 @@ export function buildRecordContext(
     count = Math.max(1, Math.min(count - 1, Math.floor((count * maxCharacters) / context.characters)));
     context = toContext(pick(count), policy.fields, "r", relevant.length, names);
   }
+  if (scope) context.totals = getTotals(relevant, purpose === "chatMoney", names);
   return { status: "ready", context };
 }
 

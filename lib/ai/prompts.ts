@@ -16,9 +16,6 @@ Use only facts in <records>. Never use outside knowledge about the person and ne
 Labels such as [name] or [email] are details removed for privacy. Do not try to work them out.
 Do not infer health conditions, religion, politics, sexuality or other sensitive traits.`;
 
-const QUOTE_RULE = `Every claim must cite evidence: recordId is the "ref" of a record, and quote is text copied exactly from one field of that record.
-If the records do not support a conclusion, say the evidence is insufficient.`;
-
 /** JSON with angle brackets escaped, so uploaded text cannot close its surrounding tag. */
 function asData(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
@@ -50,13 +47,25 @@ ${goals ? `<goals>${asData(redactIdentifiers(goals))}</goals>\n` : ""}${context.
 }
 
 export function buildChatPrompt(question: string, context: AiContext): AiPrompt {
+  const { items, relevantCount, names, totals } = context;
+  // Hide a name in the question if it was hidden in the records, even with no word introducing it.
+  const safeQuestion = redactIdentifiers(redactIdentifiers(question), names);
   return {
     system: `${RULES}
-${QUOTE_RULE}
-Task: answer the question. Set answerable to false when the records do not contain the answer, and say what data is missing.`,
+Task: answer the question, writing to the person as "you", in plain words. Refer to [name] as "someone".
+- <totals> was calculated from all matching records. Use its figures instead of adding up yourself, and cite records that are examples of them.
+- answer: at most 5 statements of fact. Each must cite the "ref" values of records that directly support it.
+- interpretation: what the facts may mean, or advice if asked for, worded as a possibility. Never put it in answer.
+- short_summary: only facts that also appear in answer.
+- Answer directly: if the facts point to one month, item or category, name it in short_summary.
+- If the question asks for advice, use answer for the difficulties and gaps the records show, and interpretation for suggestions based on them. Such questions are answerable.
+- If the question uses a loose word such as productive, difficult or biggest, answer from what the records show was finished, recorded or felt, and state that measure in limitations. A count of entries alone is weak evidence.
+- insufficient_evidence: true, with an empty answer, only if no record bears on the question. Say what is missing in limitations.
+- suggested_follow_up_questions: up to 3 short questions these records could answer, each understandable by itself.`,
     content: `${recordsBlock(context)}
-${context.items.length} of ${context.relevantCount} matching records are shown.
-<question>${asData(redactIdentifiers(question))}</question>`,
+<totals>${asData(totals)}</totals>
+${items.length} of ${relevantCount} matching records are shown.
+<question>${asData(safeQuestion)}</question>`,
   };
 }
 

@@ -9,6 +9,9 @@ import { measure } from "@/lib/timing";
 // Leaves time to store the result within the routes' 60-second maxDuration.
 const TIMEOUT_MS = 45_000;
 const MAX_OUTPUT_TOKENS = 8192;
+// Overloads are usually brief, so wait and try again. Usage limits (429) are not retried, because
+// that would only use up more of the allowance.
+const OVERLOAD_RETRY_DELAYS_MS = [1000, 3000];
 
 function getSettings(): { apiKey: string; model: string } {
   const { GEMINI_API_KEY: apiKey, GEMINI_MODEL: model } = process.env;
@@ -44,9 +47,11 @@ function toAiError(error: unknown, timedOut: boolean): ApiError {
 
 async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string | undefined> {
   const { apiKey, model } = getSettings();
+  const client = new GoogleGenAI({ apiKey });
+  // One limit for all attempts together.
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  try {
-    const response = await new GoogleGenAI({ apiKey }).models.generateContent({
+  const send = () =>
+    client.models.generateContent({
       model,
       contents: prompt.content,
       config: {
@@ -57,9 +62,16 @@ async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string 
         abortSignal: signal,
       },
     });
-    return response.text;
-  } catch (error) {
-    throw toAiError(error, signal.aborted);
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return (await send()).text;
+    } catch (error) {
+      const delay = OVERLOAD_RETRY_DELAYS_MS[attempt];
+      const isOverloaded = (error as { status?: number }).status === 503;
+      if (!isOverloaded || delay === undefined || signal.aborted) throw toAiError(error, signal.aborted);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
 }
 

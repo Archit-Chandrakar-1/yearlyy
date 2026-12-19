@@ -4,12 +4,6 @@ import "server-only";
 import { z } from "zod";
 import { ACTION_PRIORITIES, QUARTERS } from "@/lib/constants";
 
-export const evidenceReferenceSchema = z.object({
-  recordId: z.string().describe("ID of a record supplied in the prompt"),
-  quote: z.string().min(1).describe("Text copied exactly from that record"),
-  reason: z.string().min(1).describe("Why the record supports the claim"),
-});
-
 const evidenceIdsSchema = z.array(z.string()).describe('"ref" values of the records used');
 
 const analysisItemSchema = z.object({
@@ -34,9 +28,17 @@ export const analysisOutputSchema = z.object({
 });
 
 export const chatOutputSchema = z.object({
-  answerable: z.boolean().describe("False when the records do not contain the answer"),
-  answer: z.string().min(1),
-  evidence: z.array(evidenceReferenceSchema),
+  short_summary: z.string().trim().describe("The direct answer in one sentence of fact"),
+  // One entry per claim, so a claim without valid evidence can be removed by itself.
+  answer: z
+    .array(z.object({ statement: z.string().trim().min(1), evidence_ids: evidenceIdsSchema }))
+    .describe("Facts that answer the question, one per entry"),
+  interpretation: z.string().trim().describe("What the facts may mean, or empty"),
+  evidence_ids: evidenceIdsSchema,
+  confidence: z.number().min(0).max(1),
+  limitations: z.string().trim().describe("What the records cannot show, or empty"),
+  insufficient_evidence: z.boolean(),
+  suggested_follow_up_questions: z.array(z.string().trim()),
 });
 
 export const actionPlanOutputSchema = z.object({
