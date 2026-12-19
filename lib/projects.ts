@@ -1,5 +1,6 @@
 // Responsibility: project persistence. Callers must check ownership before loading or deleting one project.
 import "server-only";
+import { logDatabaseError } from "@/lib/api-response";
 import type { Owner } from "@/lib/ownership";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { DataSource, Project, ProjectSummary } from "@/lib/types";
@@ -38,7 +39,10 @@ export async function listProjects(owner: Owner): Promise<ProjectSummary[]> {
     .select("id, title, year")
     .eq("user_id", owner.userId)
     .order("created_at", { ascending: false });
-  if (error) throw error;
+  if (error) {
+    logDatabaseError("projects.list", error);
+    throw error;
+  }
   return data;
 }
 

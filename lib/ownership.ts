@@ -3,7 +3,7 @@
 // (supabase/migrations/004_auth.sql and 005_age_confirmation.sql).
 import "server-only";
 import { redirect } from "next/navigation";
-import { ApiError } from "@/lib/api-response";
+import { ApiError, logDatabaseError } from "@/lib/api-response";
 import { PRIVACY_NOTICE_VERSION, TERMS_VERSION } from "@/lib/constants";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -29,13 +29,21 @@ export async function requireLogin(): Promise<Owner> {
   return owner;
 }
 
+/** PostgREST’s code for "expected one row". Without exactly one row, nothing is confirmed. */
+const NOT_ONE_ROW = "PGRST116";
+
+/** False if there is no row, as for accounts made before the age rule. Other failures throw. */
 export async function hasConfirmedAge({ userId }: Owner): Promise<boolean> {
   const { data, error } = await createServerSupabaseClient()
     .from("age_confirmations")
     .select("age_confirmed")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) {
+    logDatabaseError("age_confirmations.select", error);
+    if (error.code === NOT_ONE_ROW) return false;
+    throw error;
+  }
   return data?.age_confirmed === true;
 }
 
@@ -47,7 +55,10 @@ export async function confirmAge({ userId }: Owner): Promise<void> {
     privacy_notice_version: PRIVACY_NOTICE_VERSION,
     terms_version: TERMS_VERSION,
   });
-  if (error) throw error;
+  if (error) {
+    logDatabaseError("age_confirmations.upsert", error);
+    throw error;
+  }
 }
 
 /**

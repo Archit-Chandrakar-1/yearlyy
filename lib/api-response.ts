@@ -55,6 +55,15 @@ function logUnexpectedError(error: unknown): void {
   console.error(JSON.stringify({ type: "error", name, code, frames }));
 }
 
+/**
+ * Logs a database error with its message. Only for queries whose errors cannot quote what the user
+ * wrote: they filter by user ID, or store fixed values.
+ * A failure with no code never reached the database, and its message can name internal hosts.
+ */
+export function logDatabaseError(operation: string, { code, message }: { code: string; message: string }): void {
+  console.error(JSON.stringify({ type: "database_error", operation, code, message: code ? message : "could not connect" }));
+}
+
 /** Route name for logs, with IDs and any other caller-supplied segment masked. */
 function getOperationName(request: NextRequest): string {
   const known = /^(|api|projects|uploads|preview|analysis|chat|action-plan|share|career|dataset|plan|age-confirmation)$/;

@@ -85,6 +85,29 @@ describe("dashboard", () => {
   });
 });
 
+describe("database errors during the age check", () => {
+  const failWith = (code: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({ data: null, error: { code, message: "real message" } }),
+    };
+    db.client = { ...createFakeSupabase(tables), from: () => query };
+    return vi.spyOn(console, "error").mockImplementation(() => {});
+  };
+
+  it("treats PGRST116 as not confirmed", async () => {
+    failWith("PGRST116");
+    await expect(requirePageOwner()).rejects.toThrow("redirect /confirm-age");
+  });
+
+  it("logs any other error and never lets the user in", async () => {
+    const log = failWith("42501");
+    await expect(requirePageOwner()).rejects.toMatchObject({ code: "42501" });
+    expect(String(log.mock.calls[0][0])).toMatch(/42501.*real message/);
+  });
+});
+
 describe("existing users who have not confirmed", () => {
   it("cannot reach data, uploads, analysis or private pages", async () => {
     const form = new FormData();
