@@ -1,0 +1,46 @@
+/* Responsibility: global styles and the design tokens consumed by tailwind.config.ts. */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens ---------- */
+:root {
+  /* Colours are RGB channels so Tailwind opacity modifiers (bg-primary/20) work. */
+  --color-primary: 121 217 0; /* #79D900: fills only, with dark text. Too light for text. */
+  --color-dark: 7 16 10; /* #07100A */
+  --color-light: 255 254 248; /* #FFFEF8 */
+  --color-background: 241 241 233; /* #F1F1E9 */
+
+  --border-subtle: rgb(var(--color-dark) / 0.12);
+  --radius-card: 1.75rem;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-display: clamp(3rem, 9vw, 7.5rem);
+  --text-title: clamp(2rem, 4.5vw, 3.75rem);
+
+  --duration-base: 300ms;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  body {
+    @apply bg-background font-sans text-dark antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--color-dark));
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,43 @@
+/* Responsibility: slide-in and slide-out transitions for the mobile drawer. */
+
+.drawer {
+  transform: translateX(-100%);
+  transition:
+    transform var(--duration-base) var(--ease-smooth),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+
+.drawer[open] {
+  transform: translateX(0);
+}
+
+.drawer::backdrop {
+  background: rgb(7 16 10 / 0.45);
+  opacity: 0;
+  transition:
+    opacity var(--duration-base) var(--ease-smooth),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+
+.drawer[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .drawer[open] {
+    transform: translateX(-100%);
+  }
+
+  .drawer[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* The global reduced-motion rule does not reach ::backdrop. */
+@media (prefers-reduced-motion: reduce) {
+  .drawer::backdrop {
+    transition: none;
+  }
+}

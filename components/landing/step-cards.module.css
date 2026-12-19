@@ -1,0 +1,45 @@
+/* Responsibility: looping illustration animations for the landing page step cards.
+   Each resting state is the finished drawing, so reduced-motion users see it complete. */
+
+.bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow 5s var(--ease-smooth) infinite;
+}
+
+.link {
+  stroke-dasharray: 1;
+  animation: draw 5s var(--ease-smooth) infinite;
+}
+
+.pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 2.5s ease-in-out infinite;
+}
+
+.flag {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: wave 2.5s ease-in-out infinite;
+}
+
+@keyframes grow {
+  0% { transform: scaleY(0.15); }
+  30%, 85% { transform: scaleY(1); }
+  100% { transform: scaleY(0.15); }
+}
+
+@keyframes draw {
+  0% { stroke-dashoffset: 1; }
+  40%, 90% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 1; }
+}
+
+@keyframes pulse {
+  50% { transform: scale(1.2); }
+}
+
+@keyframes wave {
+  50% { transform: skewY(-8deg); }
+}

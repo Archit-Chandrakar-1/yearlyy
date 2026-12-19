@@ -1,0 +1,40 @@
+// Responsibility: Zod schemas for project-scoped API inputs (everything except file uploads).
+// Safe to import from client components for form validation.
+import { z } from "zod";
+import { MAX_CHAT_MESSAGE_LENGTH, PROJECT_FOCUSES } from "@/lib/constants";
+
+// POST /api/projects
+export const createProjectSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  year: z.number().int().min(1970).max(2100),
+  focus: z.enum(PROJECT_FOCUSES),
+  goals: z.string().trim().max(2000).optional(),
+});
+
+// Route params for /api/projects/[projectId] and /api/analysis/[projectId]
+export const projectParamsSchema = z.object({ projectId: z.uuid() });
+
+// POST /api/analysis
+export const runAnalysisSchema = z.object({ projectId: z.uuid() });
+
+// POST /api/chat
+export const chatRequestSchema = z.object({
+  projectId: z.uuid(),
+  message: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
+});
+
+// POST /api/action-plan
+export const actionPlanRequestSchema = z.object({ projectId: z.uuid() });
+
+// Route params for /api/share/[shareId]
+export const shareParamsSchema = z.object({ shareId: z.uuid() });
+
+// PATCH /api/share/[shareId]
+export const updateShareSchema = z.object({
+  projectId: z.uuid(),
+  isPublished: z.boolean(),
+});
+
+export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
+export type UpdateShareInput = z.infer<typeof updateShareSchema>;
