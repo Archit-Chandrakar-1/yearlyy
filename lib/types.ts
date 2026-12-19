@@ -1,13 +1,12 @@
 // Responsibility: domain types shared by the client, route handlers and lib modules.
 // Types only: nothing here may contain secrets or the owner token hash.
 import type {
-  ACTION_PRIORITIES,
   DATA_SOURCE_KINDS,
   FILE_FORMATS,
   INSIGHT_TYPES,
+  LEVELS,
   PROJECT_FOCUSES,
   PROJECT_STATUSES,
-  QUARTERS,
 } from "@/lib/constants";
 
 export type ProjectFocus = (typeof PROJECT_FOCUSES)[number];
@@ -15,8 +14,7 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type DataSourceKind = (typeof DATA_SOURCE_KINDS)[number];
 export type FileFormat = (typeof FILE_FORMATS)[number];
 export type InsightType = (typeof INSIGHT_TYPES)[number];
-export type ActionPriority = (typeof ACTION_PRIORITIES)[number];
-export type Quarter = (typeof QUARTERS)[number];
+export type Level = (typeof LEVELS)[number];
 
 export interface Project {
   id: string;
@@ -118,23 +116,59 @@ export interface UploadPreview {
   dateRange: { from: string; to: string } | null;
 }
 
-export interface ActionItem {
-  title: string;
-  rationale: string;
-  priority: ActionPriority;
-  quarter: Quarter;
-  successMetric: string;
-  /** Insights this action is based on. */
-  insightIds: string[];
+export interface PlanAction<Evidence = SourcedEvidence> {
+  id: string;
+  action: string;
+  /** How often, or by when. */
+  schedule: string;
+  effort: Level;
+  expectedImpact: string;
+  evidence: Evidence[];
+  isAccepted: boolean;
+  /** The wording is now the user's own, so the evidence may no longer match it. */
+  isEdited: boolean;
 }
 
-export interface ActionPlan {
+export interface PlanGoal<Evidence = SourcedEvidence> {
   id: string;
-  projectId: string;
-  targetYear: number;
-  summary: string;
-  items: ActionItem[];
+  title: string;
+  desiredOutcome: string;
+  timeframe: string;
+  successMetric: string;
+  /** AI interpretation: why the evidence suggests this goal. */
+  rationale: string;
+  evidence: Evidence[];
+  actions: PlanAction<Evidence>[];
+}
+
+export interface PlanFocusArea<Evidence = SourcedEvidence> {
+  id: string;
+  title: string;
+  /** AI interpretation: why this area matters. */
+  reason: string;
+  priority: Level;
+  evidence: Evidence[];
+  goals: PlanGoal<Evidence>[];
+}
+
+/** Always private to the project. Nothing in the app acts on a plan or shares it. */
+export interface ActionPlan<Evidence = SourcedEvidence> {
+  title: string;
+  year: number;
+  direction: string;
+  focusAreas: PlanFocusArea<Evidence>[];
+  limitations: string | null;
+  confidence: number;
+  /** Accepted once every remaining action has been accepted. */
+  status: "draft" | "accepted";
   createdAt: string;
+  updatedAt: string;
+}
+
+/** Reply to GET and PATCH /api/action-plan. */
+export interface ActionPlanState {
+  plan: ActionPlan | null;
+  isGenerating: boolean;
 }
 
 /** The checked parts of an answer, other than its text. */

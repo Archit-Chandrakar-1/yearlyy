@@ -17,8 +17,8 @@ export const INSIGHT_TYPES = [
   "blind_spot",
   "recommendation",
 ] as const;
-export const ACTION_PRIORITIES = ["high", "medium", "low"] as const;
-export const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
+// Used for both the priority of a focus area and the effort of an action.
+export const LEVELS = ["high", "medium", "low"] as const;
 
 // Vercel Functions reject request bodies over 4.5 MB; 4 MB leaves room for multipart overhead.
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -32,6 +32,8 @@ export const CHAT_CONSENT_VERSION = "2026-12-19";
 export const CONSENT_VERSION = "2026-12-19.2";
 
 export const MAX_QUESTION_LENGTH = 500;
+export const MAX_ACTION_LENGTH = 300;
+export const MAX_SCHEDULE_LENGTH = 120;
 
 // Header that carries the anonymous owner token on private API requests.
 export const OWNER_TOKEN_HEADER = "x-owner-token";

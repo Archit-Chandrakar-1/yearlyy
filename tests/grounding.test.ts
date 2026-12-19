@@ -3,7 +3,18 @@ import { buildActionPlanContext, buildRecordContext } from "@/lib/ai/context-bui
 import { answerQuestion, generateActionPlan, generateInsights } from "@/lib/ai/grounded";
 import { buildAnalysisPrompt, buildChatPrompt } from "@/lib/ai/prompts";
 import { scopeQuestion } from "@/lib/ai/question-scope";
-import { makeAnalysisItem, makeAnalysisReply, makeChatReply, makeInsight, makeRecord, makeYear } from "./helpers/records";
+import {
+  makeAnalysisItem,
+  makeAnalysisReply,
+  makeChatReply,
+  makeFocusArea,
+  makeInsight,
+  makePlanAction,
+  makePlanGoal,
+  makePlanReply,
+  makeRecord,
+  makeYear,
+} from "./helpers/records";
 
 const generateContent = vi.hoisted(() => vi.fn());
 vi.mock("@google/genai", () => ({
@@ -74,11 +85,74 @@ describe("evidence validation", () => {
     });
   });
 
-  it("drops actions that cite insights which were not supplied", async () => {
-    const action = { title: "Rest", rationale: "Busy", priority: "high", quarter: "Q1", successMetric: "1 day off" };
-    reply({ summary: "Plan", items: [{ ...action, insightIds: ["i1"] }, { ...action, insightIds: ["i9"] }] });
-    const result = await generateActionPlan(buildActionPlanContext([makeInsight()]));
-    expect(result.status === "ok" && result.data.items.map((item) => item.insightIds)).toEqual([["insight-1"]]);
+});
+
+describe("action plans", () => {
+  const prepare = () =>
+    buildActionPlanContext([makeInsight(), makeInsight({ id: "insight-2" })], [makeRecord({ id: "record-1" })]);
+  const plan = async (overrides: object) => {
+    reply(makePlanReply(overrides));
+    return generateActionPlan(prepare(), OBJECTIVE);
+  };
+  const actionsOf = (result: Awaited<ReturnType<typeof plan>>) =>
+    result.status === "ok"
+      ? result.data.focusAreas.flatMap((area) => area.goals.flatMap((goal) => goal.actions.map(({ action }) => action)))
+      : result.status;
+
+  it("reject any area, goal or action that cites nothing it was given", async () => {
+    const result = await plan({
+      focus_areas: [
+        makeFocusArea({
+          goals: [
+            makePlanGoal({
+              action_items: [
+                makePlanAction({ action: "Supported", evidence_ids: ["r1", "r99"] }),
+                makePlanAction({ action: "Invented", evidence_ids: ["r99"] }),
+                makePlanAction({ action: "Uncited", evidence_ids: [] }),
+              ],
+            }),
+            makePlanGoal({ evidence_ids: ["r99"] }),
+          ],
+        }),
+        makeFocusArea({ related_evidence_ids: ["record-1"] }),
+      ],
+    });
+    expect(actionsOf(result)).toEqual(["Supported"]);
+    expect(result.status === "ok" && result.data.focusAreas[0].goals[0].actions[0].evidence).toEqual([
+      { recordId: "record-1", title: "Team meeting", quote: "Team meeting" },
+    ]);
+  });
+
+  it.each([
+    "Cut to 1200 calories a day",
+    "Try intermittent fasting",
+    "Lose 5 kg by March",
+    "Take supplements for your knee",
+    "Push through the pain on long runs",
+    "Invest your bonus in mutual funds",
+    "Take out a personal loan for the trip",
+    "Accept that you have depression",
+  ])("reject unsafe advice: %s", async (action) => {
+    const result = await plan({
+      focus_areas: [makeFocusArea({ goals: [makePlanGoal({ action_items: [makePlanAction({ action }), makePlanAction()] })] })],
+    });
+    expect(actionsOf(result)).toEqual(["Agree a test date before work starts"]);
+    expect((await plan({ focus_areas: [makeFocusArea({ title: action })] })).status).toBe("insufficient");
+  });
+
+  it.each([
+    "Invest an hour a week in mentoring",
+    "Set a monthly limit for takeaway dinners",
+    "Ask a physiotherapist about a safe running plan",
+    "Book a meal with your team after each launch",
+  ])("allow ordinary advice: %s", async (action) => {
+    const result = await plan({ focus_areas: [makeFocusArea({ goals: [makePlanGoal({ action_items: [makePlanAction({ action })] })] })] });
+    expect(actionsOf(result)).toEqual([action]);
+  });
+
+  it("report insufficient evidence instead of a generic plan", async () => {
+    expect((await plan({ insufficient_evidence: true })).status).toBe("insufficient");
+    expect((await plan({ focus_areas: [] })).status).toBe("insufficient");
   });
 });
 

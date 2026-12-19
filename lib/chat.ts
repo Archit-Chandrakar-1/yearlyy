@@ -9,13 +9,14 @@ import { prepareChatContext } from "@/lib/ai/context-source";
 import { assertGeminiConfigured } from "@/lib/ai/gemini";
 import { answerQuestion } from "@/lib/ai/grounded";
 import { ApiError } from "@/lib/api-response";
+import { hasConsent, recordConsent } from "@/lib/consent";
 import { CHAT_CONSENT_VERSION } from "@/lib/constants";
+import { loadSources, storedEvidenceSchema } from "@/lib/evidence-sources";
 import type { Owner } from "@/lib/ownership";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { ChatHistory, ChatMessage } from "@/lib/types";
 import type { ChatRequestInput } from "@/lib/validators/project";
 
-const CONSENT_PURPOSE = "ai_chat";
 const MAX_HISTORY = 100;
 const MESSAGE_COLUMNS = "id, role, content, evidence, created_at";
 
@@ -26,7 +27,7 @@ const storedAnswerSchema = z.object({
   confidence: z.number(),
   isInsufficient: z.boolean(),
   followUpQuestions: z.array(z.string()),
-  evidence: z.array(z.object({ recordId: z.string(), title: z.string(), quote: z.string() })),
+  evidence: z.array(storedEvidenceSchema),
 });
 type StoredAnswer = z.infer<typeof storedAnswerSchema>;
 
@@ -45,24 +46,7 @@ async function toMessages(projectId: string, rows: MessageRow[]): Promise<ChatMe
   );
   const recordIds = [...new Set(answers.flatMap((answer) => answer?.evidence.map((item) => item.recordId) ?? []))];
 
-  const supabase = createAdminSupabaseClient();
-  const [records, sources] = recordIds.length
-    ? await Promise.all([
-        supabase
-          .from("normalized_records")
-          .select("id, data_source_id, source_row, occurred_on")
-          .eq("project_id", projectId)
-          .in("id", recordIds),
-        supabase.from("data_sources").select("id, file_name").eq("project_id", projectId),
-      ])
-    : [
-        { data: [], error: null },
-        { data: [], error: null },
-      ];
-  if (records.error) throw records.error;
-  if (sources.error) throw sources.error;
-  const recordById = new Map(records.data.map((row) => [row.id, row]));
-  const fileNameById = new Map(sources.data.map((row) => [row.id, row.file_name]));
+  const findSource = await loadSources(projectId, recordIds);
 
   return rows.map((row, index) => {
     const answer = answers[index];
@@ -72,46 +56,17 @@ async function toMessages(projectId: string, rows: MessageRow[]): Promise<ChatMe
       createdAt: row.created_at,
       answer: answer && {
         ...answer,
-        evidence: answer.evidence.flatMap(({ recordId, title, quote }) => {
-          const record = recordById.get(recordId);
-          if (!record) return [];
-          return {
-            recordId,
-            quote,
-            reason: "",
-            record: {
-              title,
-              occurredOn: record.occurred_on,
-              sourceRow: record.source_row,
-              fileName: fileNameById.get(record.data_source_id) ?? "",
-            },
-          };
-        }),
+        evidence: answer.evidence.flatMap(findSource),
       },
     };
   });
 }
 
-async function hasConsent(projectId: string): Promise<boolean> {
-  const { data, error } = await createAdminSupabaseClient()
-    .from("consent_records")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("purpose", CONSENT_PURPOSE)
-    .eq("version", CHAT_CONSENT_VERSION)
-    .limit(1);
-  if (error) throw error;
-  return data.length > 0;
-}
-
 /** Makes sure consent to the current notice is on record before any data leaves the server. */
 async function requireConsent(projectId: string, isGivenNow: boolean): Promise<void> {
-  if (await hasConsent(projectId)) return;
+  if (await hasConsent(projectId, "ai_chat", CHAT_CONSENT_VERSION)) return;
   if (!isGivenNow) throw new ApiError("VALIDATION_ERROR", "Agree to the notice before asking a question");
-  const { error } = await createAdminSupabaseClient()
-    .from("consent_records")
-    .insert({ project_id: projectId, purpose: CONSENT_PURPOSE, version: CHAT_CONSENT_VERSION });
-  if (error) throw error;
+  await recordConsent(projectId, "ai_chat", CHAT_CONSENT_VERSION);
 }
 
 async function getYear(projectId: string): Promise<number> {
@@ -130,7 +85,7 @@ export async function askQuestion(
   { projectId, question, consentVersion }: ChatRequestInput,
 ): Promise<ChatMessage[]> {
   assertGeminiConfigured();
-  const askedAt = new Date().toISOString();
+  const askedAt = Date.now();
   const [year] = await Promise.all([getYear(projectId), requireConsent(projectId, Boolean(consentVersion))]);
 
   const result = await answerQuestion(question, await prepareChatContext(owner, projectId, question, year));
@@ -156,13 +111,14 @@ export async function askQuestion(
   const { data, error } = await createAdminSupabaseClient()
     .from("chat_messages")
     .insert([
-      { project_id: projectId, role: "user", content: question, evidence: [], created_at: askedAt },
+      { project_id: projectId, role: "user", content: question, evidence: [], created_at: new Date(askedAt).toISOString() },
       {
         project_id: projectId,
         role: "assistant",
         content,
         evidence: answer,
-        created_at: new Date().toISOString(),
+        // Always later than the question, so the two load in the right order.
+        created_at: new Date(Math.max(Date.now(), askedAt + 1)).toISOString(),
       },
     ])
     .select(MESSAGE_COLUMNS);
@@ -178,7 +134,7 @@ export async function getChatHistory(projectId: string): Promise<ChatHistory> {
       .eq("project_id", projectId)
       .order("created_at", { ascending: false })
       .limit(MAX_HISTORY),
-    hasConsent(projectId),
+    hasConsent(projectId, "ai_chat", CHAT_CONSENT_VERSION),
   ]);
   if (messages.error) throw messages.error;
   return { messages: await toMessages(projectId, messages.data.reverse()), hasConsent: consent };

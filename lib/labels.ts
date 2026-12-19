@@ -1,5 +1,5 @@
 // Responsibility: display names for stored values, and shared date formatting.
-import type { DataSourceKind, InsightType } from "@/lib/types";
+import type { DataSourceKind, InsightType, Level } from "@/lib/types";
 
 export const SOURCE_KIND_LABELS: Record<DataSourceKind, string> = {
   calendar: "Calendar",
@@ -18,6 +18,8 @@ export const INSIGHT_TYPE_LABELS: Record<InsightType, string> = {
   blind_spot: "Blind spot",
   recommendation: "Recommendation",
 };
+
+export const LEVEL_LABELS: Record<Level, string> = { high: "High", medium: "Medium", low: "Low" };
 
 /** Formats YYYY-MM-DD without shifting the day to the reader's time zone. */
 export function formatDate(isoDate: string): string {

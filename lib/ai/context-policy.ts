@@ -1,7 +1,7 @@
 // Responsibility: the only place that decides what data each AI task may receive. Anything not
 // listed here, including the `metadata` column, never reaches the AI provider.
 import "server-only";
-import type { Insight, NormalizedRecord } from "@/lib/types";
+import type { NormalizedRecord } from "@/lib/types";
 
 type RecordField = Extract<
   keyof NormalizedRecord,
@@ -50,23 +50,21 @@ function readLimit(name: string, maximum: number): number {
   return Number.isInteger(value) && value > 0 ? Math.min(value, maximum) : maximum;
 }
 
-export function getLimits({ maxRecords, maxCharacters }: RecordPolicy) {
+export function getLimits({ maxRecords, maxCharacters }: Pick<RecordPolicy, "maxRecords" | "maxCharacters">) {
   return {
     maxRecords: readLimit("AI_MAX_RECORDS", maxRecords),
     maxCharacters: readLimit("AI_MAX_CONTEXT_CHARACTERS", maxCharacters),
   };
 }
 
-/** The action plan is built from validated insights, so it never sees raw records. */
+/** The action plan sees validated insights and only the records those insights cite. */
 export const ACTION_PLAN_POLICY = {
-  fields: ["type", "title", "summary", "confidence"],
-  maxInsights: 30,
-  minInsights: 1,
-} as const satisfies {
-  fields: readonly (keyof Insight)[];
-  maxInsights: number;
-  minInsights: number;
-};
+  fields: BASE_FIELDS,
+  maxInsights: 20,
+  minInsights: 2,
+  maxRecords: 60,
+  maxCharacters: 25_000,
+} as const;
 
 export const MAX_FIELD_CHARACTERS = 500;
 /** Upper bound on rows read from the database for one request. */

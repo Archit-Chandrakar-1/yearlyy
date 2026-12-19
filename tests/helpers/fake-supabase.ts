@@ -1,7 +1,16 @@
 // Responsibility: in-memory stand-in for the parts of the Supabase client the app uses. It
 // applies filters for real, so a missing project filter makes the isolation tests fail.
 type Row = Record<string, unknown>;
-type Reply = { data: Row[]; error: null };
+type Reply = { data: Row[] | null; error: { code: string } | null };
+
+/** Tables that allow one row per project, as in the migrations. */
+const ONE_PER_PROJECT = ["action_plans"];
+
+/** Reads a column, or a value inside a JSON column written as `column->>key`. */
+function read(row: Row, path: string): unknown {
+  const [column, key] = path.split("->>");
+  return key ? String((row[column] as Row)[key]) : row[column];
+}
 
 export function createFakeSupabase(tables: Record<string, Row[]>) {
   return {
@@ -12,6 +21,11 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
       let columns: string[] | null = null;
       let window: [number, number] | null = null;
       let change: ((matching: Row[]) => Row[]) | null = null;
+
+      let inserted: Row[] = [];
+      const isDuplicate = () =>
+        ONE_PER_PROJECT.includes(table) &&
+        inserted.some((row) => rowsOf().some((existing) => existing.project_id === row.project_id));
 
       const run = (): Row[] => {
         const matching = rowsOf().filter((row) => filters.every((matches) => matches(row)));
@@ -39,6 +53,7 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
           return query;
         },
         insert(input: Row | Row[]) {
+          inserted = [input].flat();
           change = () => {
             const added = [input].flat().map((row) => ({
               id: crypto.randomUUID(),
@@ -61,7 +76,7 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
           };
           return query;
         },
-        eq: (name: string, value: unknown) => where((row) => row[name] === value),
+        eq: (name: string, value: unknown) => where((row) => read(row, name) === value),
         neq: (name: string, value: unknown) => where((row) => row[name] !== value),
         in: (name: string, values: unknown[]) => where((row) => values.includes(row[name])),
         gte: (name: string, value: string) => where((row) => String(row[name]) >= value),
@@ -81,7 +96,8 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
         },
         maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
         single: async () => ({ data: run()[0] ?? null, error: null }),
-        then: (resolve: (value: Reply) => unknown) => resolve({ data: run(), error: null }),
+        then: (resolve: (value: Reply) => unknown) =>
+          resolve(isDuplicate() ? { data: null, error: { code: "23505" } } : { data: run(), error: null }),
       };
       return query;
     },

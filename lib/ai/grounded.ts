@@ -1,7 +1,7 @@
 // Responsibility: runs each AI task end to end: sufficiency check, prompt, model call, schema
 // validation and evidence validation. Route handlers should call these, never Gemini directly.
 import "server-only";
-import type { AiContext, ContextResult } from "@/lib/ai/context-builder";
+import type { ActionPlanContext, AiContext, ContextResult } from "@/lib/ai/context-builder";
 import { resolveEvidenceIds } from "@/lib/ai/evidence-validator";
 import { generateStructured } from "@/lib/ai/gemini";
 import {
@@ -14,11 +14,11 @@ import {
   actionPlanOutputSchema,
   analysisOutputSchema,
   chatOutputSchema,
-  type ActionPlanOutput,
   type AnalysisOutput,
 } from "@/lib/ai/schemas";
-import { MAX_QUESTION_LENGTH } from "@/lib/constants";
-import type { ChatAnswer, EvidenceReference, Insight, InsightType } from "@/lib/types";
+import { isUnsafeAdvice } from "@/lib/ai/safety";
+import { LEVELS, MAX_ACTION_LENGTH, MAX_QUESTION_LENGTH, MAX_SCHEDULE_LENGTH } from "@/lib/constants";
+import type { ActionPlan, ChatAnswer, EvidenceReference, Insight, InsightType } from "@/lib/types";
 
 export type Grounded<Data> = { status: "ok"; data: Data } | { status: "insufficient"; message: string };
 
@@ -144,17 +144,81 @@ export async function answerQuestion(question: string, prepared: ContextResult):
   };
 }
 
-export async function generateActionPlan(prepared: ContextResult): Promise<Grounded<ActionPlanOutput>> {
+type DraftPlan = ActionPlan<ContextEvidence>;
+export type GroundedPlan = Pick<DraftPlan, "title" | "direction" | "focusAreas" | "limitations" | "confidence">;
+
+const MAX_PLAN_ITEMS = 3;
+const MAX_PLAN_EVIDENCE = 4;
+
+/**
+ * Keeps only advice that cites supplied records and is safe to give. A focus area or goal goes
+ * if it fails either check itself, or if nothing inside it is left.
+ */
+export async function generateActionPlan(
+  prepared: ContextResult<ActionPlanContext>,
+  objective: AnalysisObjective,
+): Promise<Grounded<GroundedPlan>> {
   if (prepared.status === "insufficient") return prepared;
   const { context } = prepared;
-  const output = await generateStructured(buildActionPlanPrompt(context), actionPlanOutputSchema);
+  const output = await generateStructured(buildActionPlanPrompt(context, objective), actionPlanOutputSchema);
 
-  const items = output.items
-    .map((item) => ({
-      ...item,
-      insightIds: item.insightIds.flatMap((ref) => context.idByRef.get(ref) ?? []),
-    }))
-    .filter((item) => item.insightIds.length > 0);
-  if (!items.length) return insufficient("Insufficient evidence: no action could be tied to your insights.");
-  return { status: "ok", data: { ...output, items } };
+  /** Evidence for an item, or null if the item must be rejected. */
+  const check = (ids: string[], ...texts: string[]) => {
+    const evidence = describeEvidence(ids, context).slice(0, MAX_PLAN_EVIDENCE);
+    return evidence.length && !texts.some(isUnsafeAdvice) ? evidence : null;
+  };
+
+  const focusAreas = output.focus_areas.slice(0, MAX_PLAN_ITEMS).flatMap((area) => {
+    const evidence = check(area.related_evidence_ids, area.title, area.reason);
+    if (!evidence) return [];
+    const goals = area.goals.slice(0, MAX_PLAN_ITEMS).flatMap((goal) => {
+      const goalEvidence = check(goal.evidence_ids, goal.title, goal.desired_outcome, goal.success_metric, goal.rationale);
+      if (!goalEvidence) return [];
+      const actions = goal.action_items.slice(0, MAX_PLAN_ITEMS).flatMap((item) => {
+        const actionEvidence = check(item.evidence_ids, item.action, item.expected_impact, item.frequency_or_deadline);
+        if (!actionEvidence) return [];
+        return {
+          id: crypto.randomUUID(),
+          action: item.action.slice(0, MAX_ACTION_LENGTH),
+          schedule: item.frequency_or_deadline.slice(0, MAX_SCHEDULE_LENGTH),
+          effort: item.effort,
+          expectedImpact: item.expected_impact,
+          evidence: actionEvidence,
+          isAccepted: false,
+          isEdited: false,
+        };
+      });
+      if (!actions.length) return [];
+      return {
+        id: crypto.randomUUID(),
+        title: goal.title,
+        desiredOutcome: goal.desired_outcome,
+        timeframe: goal.timeframe,
+        successMetric: goal.success_metric,
+        rationale: goal.rationale,
+        evidence: goalEvidence,
+        actions,
+      };
+    });
+    if (!goals.length) return [];
+    const { title, reason, priority } = area;
+    return { id: crypto.randomUUID(), title, reason, priority, evidence, goals };
+  });
+
+  if (output.insufficient_evidence || !focusAreas.length) {
+    return insufficient(
+      "Insufficient evidence: your insights don’t support a reliable plan yet. Add more data and run the analysis again.",
+    );
+  }
+  const year = objective.year + 1;
+  return {
+    status: "ok",
+    data: {
+      title: isUnsafeAdvice(output.plan_title) ? `Your ${year} plan` : output.plan_title,
+      direction: isUnsafeAdvice(output.overall_direction) ? "" : output.overall_direction,
+      focusAreas: focusAreas.sort((a, b) => LEVELS.indexOf(a.priority) - LEVELS.indexOf(b.priority)),
+      limitations: output.limitations || null,
+      confidence: output.confidence,
+    },
+  };
 }

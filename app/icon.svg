@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Responsibility: browser tab icon: the logo's "y" and orange dot on the brand green. -->
+  <rect width="64" height="64" rx="16" fill="#79D900"/>
+  <g transform="translate(10 -9) scale(.6)">
+    <path fill="#07100A" d="M0 32h14.300L37.500 82H23.200zM44.400 32h14.100L37.700 82H23.600z"/>
+    <path stroke="#07100A" stroke-width="13" d="M35 71.500 24 98Q21 105 14 105H6"/>
+    <circle cx="70" cy="76" r="8" fill="#FF8A1F"/>
+  </g>
+</svg>

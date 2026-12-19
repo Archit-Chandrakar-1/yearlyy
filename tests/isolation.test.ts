@@ -2,7 +2,12 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAnalysis } from "@/app/api/analysis/[projectId]/route";
 import { POST as runAnalysis } from "@/app/api/analysis/route";
-import { POST as createActionPlan } from "@/app/api/action-plan/route";
+import {
+  DELETE as deleteActionPlan,
+  GET as getActionPlan,
+  PATCH as updateActionPlan,
+  POST as createActionPlan,
+} from "@/app/api/action-plan/route";
 import { GET as getChat } from "@/app/api/chat/[projectId]/route";
 import { POST as chat } from "@/app/api/chat/route";
 import { DELETE as deleteProject, GET as getProject } from "@/app/api/projects/[projectId]/route";
@@ -96,6 +101,13 @@ describe("private API routes", () => {
     ["POST analysis", () => json({ projectId: THEIRS, consentVersion: CONSENT_VERSION }), (request) => runAnalysis(request, {})],
     ["POST chat", () => json({ projectId: THEIRS, question: "What happened?" }), (request) => chat(request, {})],
     ["GET chat", () => ({}), (request) => getChat(request, projectContext)],
+    ["DELETE action plan", () => json({ projectId: THEIRS }), (request) => deleteActionPlan(request, {})],
+    [
+      "PATCH action plan",
+      () => json({ projectId: THEIRS, actionId: MINE, operation: "remove" }),
+      (request) => updateActionPlan(request, {}),
+    ],
+    ["GET action plan", () => ({}), (request) => getActionPlan(request, {})],
     ["POST action plan", () => json({ projectId: THEIRS }), (request) => createActionPlan(request, {})],
     ["POST upload", form, (request) => upload(request, {})],
     ["POST preview", form, (request) => preview(request, {})],
@@ -108,7 +120,7 @@ describe("private API routes", () => {
 
   it.each(routes)("%s needs a token, and the right one", async (_name, init, call) => {
     const send = (headers: Record<string, string>) =>
-      call(new NextRequest("http://localhost/api", { ...init(), headers } as ConstructorParameters<typeof NextRequest>[1]));
+      call(new NextRequest(`http://localhost/api?projectId=${THEIRS}`, { ...init(), headers } as ConstructorParameters<typeof NextRequest>[1]));
     expect((await send({})).status).toBe(401);
     expect((await send({ [OWNER_TOKEN_HEADER]: mine.token })).status).toBe(404);
   });

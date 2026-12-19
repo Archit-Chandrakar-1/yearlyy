@@ -27,7 +27,7 @@ export function toErrorDetails(error: unknown): ApiErrorDetails {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   /** Sends this project's owner token. Leave out only when creating a project. */
   projectId?: string;
   /** FormData is sent as it is; anything else as JSON. */

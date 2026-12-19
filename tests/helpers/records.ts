@@ -78,3 +78,44 @@ export const makeChatReply = (overrides: object = {}) => ({
   suggested_follow_up_questions: ["Which meetings were in June?"],
   ...overrides,
 });
+
+export const makePlanAction = (overrides: object = {}) => ({
+  action: "Agree a test date before work starts",
+  frequency_or_deadline: "Every project",
+  effort: "low",
+  expected_impact: "Problems may surface earlier.",
+  evidence_ids: ["r1"],
+  ...overrides,
+});
+
+export const makePlanGoal = (overrides: object = {}) => ({
+  title: "Test earlier",
+  desired_outcome: "Fewer late nights before a launch",
+  timeframe: "January to March",
+  success_metric: "No release call after 8pm",
+  rationale: "Late testing may have led to late nights.",
+  evidence_ids: ["r1"],
+  action_items: [makePlanAction()],
+  ...overrides,
+});
+
+export const makeFocusArea = (overrides: object = {}) => ({
+  title: "Calmer launches",
+  reason: "Late work may have cost you energy.",
+  priority: "high",
+  related_evidence_ids: ["r1"],
+  goals: [makePlanGoal()],
+  ...overrides,
+});
+
+/** A complete, valid Gemini action plan reply. */
+export const makePlanReply = (overrides: object = {}) => ({
+  plan_title: "A steadier year",
+  year: 2026,
+  overall_direction: "Protect your energy while you keep shipping.",
+  focus_areas: [makeFocusArea()],
+  confidence: 0.7,
+  limitations: "",
+  insufficient_evidence: false,
+  ...overrides,
+});

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildActionPlanContext, buildRecordContext, type ContextResult } from "@/lib/ai/context-builder";
-import { RECORD_POLICIES } from "@/lib/ai/context-policy";
+import { ACTION_PLAN_POLICY, RECORD_POLICIES } from "@/lib/ai/context-policy";
 import { scopeQuestion } from "@/lib/ai/question-scope";
 import { redactIdentifiers } from "@/lib/ai/redact";
 import { makeInsight, makeRecord, makeYear } from "./helpers/records";
 
-function ready(result: ContextResult) {
+function ready<Context>(result: ContextResult<Context>) {
   if (result.status !== "ready") throw new Error(`Expected a context, got: ${result.message}`);
   return result.context;
 }
@@ -173,10 +173,36 @@ describe("limits and sufficiency", () => {
     expect(buildRecordContext("analysis", makeYear(50, { occurredOn: "2025-03-01" })).status).toBe("insufficient");
   });
 
-  it("builds action plans only from insights that have evidence", () => {
-    expect(buildActionPlanContext([makeInsight({ evidence: [] })]).status).toBe("insufficient");
-    expect(ids(buildActionPlanContext([makeInsight(), makeInsight({ id: "bare", evidence: [] })]))).toEqual([
-      "insight-1",
-    ]);
+  describe("action plans", () => {
+    const cite = (id: string, ...recordIds: string[]) =>
+      makeInsight({ id, title: `Insight ${id}`, evidence: recordIds.map((recordId) => ({ recordId, quote: "", reason: "" })) });
+
+    it("use only insights with evidence, and only the records those cite", () => {
+      const records = [
+        makeRecord({ id: "a", title: "Lunch with Asha", amount: 900 }),
+        makeRecord({ id: "b", description: "Call 98765 43210" }),
+      ];
+      const context = ready(buildActionPlanContext([cite("one", "a", "b"), cite("two", "b"), cite("bare"), cite("gone", "x")], records));
+      expect(context.insights.map(({ title, evidence }) => [title, evidence])).toEqual([
+        ["Insight one", ["r1", "r2"]],
+        ["Insight two", ["r2"]],
+      ]);
+      expect(JSON.stringify(context.items)).not.toMatch(/Asha|98765|900/);
+    });
+
+    it("need at least two supported insights", () => {
+      expect(buildActionPlanContext([cite("one", "a")], [makeRecord({ id: "a" })]).status).toBe("insufficient");
+    });
+
+    it("stay within the size limits", () => {
+      const records = makeYear(200, { description: "d".repeat(480) });
+      const insights = Array.from({ length: 20 }, (_, index) =>
+        cite(String(index), ...records.slice(index * 5, index * 5 + 5).map(({ id }) => id)),
+      );
+      const context = ready(buildActionPlanContext(insights, records));
+      expect(context.characters).toBeLessThanOrEqual(ACTION_PLAN_POLICY.maxCharacters);
+      expect(context.items.length).toBeLessThanOrEqual(ACTION_PLAN_POLICY.maxRecords);
+    });
   });
+
 });

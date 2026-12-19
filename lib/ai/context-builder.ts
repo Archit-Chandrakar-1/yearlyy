@@ -39,8 +39,12 @@ export interface ContextTotals {
   spending?: Array<{ group: string; currency: string; total: number; entries: number }>;
 }
 
-export type ContextResult =
-  | { status: "ready"; context: AiContext }
+export interface ActionPlanContext extends AiContext {
+  insights: Array<{ type: string; title: string; fact: string; interpretation?: string; evidence: string[] }>;
+}
+
+export type ContextResult<Context = AiContext> =
+  | { status: "ready"; context: Context }
   | { status: "insufficient"; message: string };
 
 function cleanValue(value: unknown, names: string[]): string | number | null {
@@ -192,7 +196,7 @@ function removeDuplicates(records: SourceRecord[]): SourceRecord[] {
   });
 }
 
-const insufficient = (message: string): ContextResult => ({ status: "insufficient", message });
+const insufficient = (message: string): ContextResult<never> => ({ status: "insufficient", message });
 
 /** `records` must already be limited to one project: see lib/ai/context-source.ts. */
 export function buildRecordContext(
@@ -232,16 +236,56 @@ export function buildRecordContext(
   return { status: "ready", context };
 }
 
-export function buildActionPlanContext(insights: Insight[]): ContextResult {
-  const supported = insights.filter((insight) => insight.evidence.length > 0);
-  if (supported.length < ACTION_PLAN_POLICY.minInsights) {
-    return insufficient("There are no evidence-backed insights yet. Run the analysis first.");
-  }
-  const chosen = [...supported]
-    .sort((a, b) => b.confidence - a.confidence)
-    .slice(0, ACTION_PLAN_POLICY.maxInsights);
-  return {
-    status: "ready",
-    context: toContext(chosen, ACTION_PLAN_POLICY.fields, "i", supported.length),
+/** Most cited first: the model's own confidence varies too little to rank by. */
+export const byStrength = (a: Insight, b: Insight) =>
+  b.evidence.length - a.evidence.length || b.confidence - a.confidence;
+
+/** `records` must be the project's own records that the insights cite. */
+export function buildActionPlanContext(
+  insights: Insight[],
+  records: Omit<SourceRecord, "sourceKind">[],
+): ContextResult<ActionPlanContext> {
+  const { maxRecords, maxCharacters } = getLimits(ACTION_PLAN_POLICY);
+  const recordById = new Map(records.map((record) => [record.id, record]));
+  const ranked = [...insights].sort(byStrength).slice(0, ACTION_PLAN_POLICY.maxInsights);
+
+  const build = (insightCount: number): ActionPlanContext => {
+    const cited = ranked
+      .slice(0, insightCount)
+      .flatMap((insight) => insight.evidence.flatMap(({ recordId }) => recordById.get(recordId) ?? []));
+    const chosen = [...new Set(cited)].slice(0, maxRecords);
+    const names = findNames([
+      ...chosen.flatMap(({ title, description }) => [title, description ?? ""]),
+      ...ranked.flatMap(({ title, summary, interpretation }) => [title, summary, interpretation ?? ""]),
+    ]);
+    const context = toContext(chosen, ACTION_PLAN_POLICY.fields, "r", records.length, names);
+    const refById = new Map([...context.idByRef].map(([ref, id]) => [id, ref]));
+    const text = (value: string) => String(cleanValue(value, names) ?? "");
+
+    const listed = ranked.slice(0, insightCount).flatMap((insight) => {
+      const evidence = insight.evidence.flatMap(({ recordId }) => refById.get(recordId) ?? []);
+      if (!evidence.length) return [];
+      return {
+        type: insight.type,
+        title: text(insight.title),
+        fact: text(insight.summary),
+        ...(insight.interpretation && { interpretation: text(insight.interpretation) }),
+        evidence,
+      };
+    });
+    return { ...context, insights: listed, characters: context.characters + JSON.stringify(listed).length };
   };
+
+  let count = ranked.length;
+  let context = build(count);
+  while (context.characters > maxCharacters && count > 1) {
+    count -= 1;
+    context = build(count);
+  }
+  if (context.insights.length < ACTION_PLAN_POLICY.minInsights) {
+    return insufficient(
+      "Insufficient evidence: there are too few evidence-backed insights for a useful plan. Add more data and run the analysis again.",
+    );
+  }
+  return { status: "ready", context };
 }

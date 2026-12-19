@@ -94,6 +94,8 @@ describe("asking", () => {
   it("saves the question and answer, and loads them in order with their evidence", async () => {
     reply();
     await post();
+    // Real questions are never asked within the same few milliseconds.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await post({ question: "Was there a meeting?" });
     const { messages, hasConsent } = (await history()) as { messages: ChatMessage[]; hasConsent: boolean };
     expect(hasConsent).toBe(true);

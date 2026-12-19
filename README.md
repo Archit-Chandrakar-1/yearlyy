@@ -2,9 +2,9 @@
 
 Upload a year of your own data and get an evidence-backed review and a plan for the next year.
 
-**Status: early build.** You can create a project, upload files, run the analysis and read evidence-backed
-insights, and ask questions in Ask Yearlyy. The action plan and the shared review still return
-`501 NOT_IMPLEMENTED`. There is no login. Insights and questions are tested with the real Gemini API and
+**Status: early build.** You can create a project, upload files, read evidence-backed
+insights, ask questions in Ask Yearlyy, and make and edit a plan for next year. The shared review still
+returns `501 NOT_IMPLEMENTED`. There is no login. The AI features are tested with the real Gemini API and
 synthetic data, on a local copy of the database schema.
 See [docs/evaluation-report.md](docs/evaluation-report.md) for what is verified and what is missing.
 

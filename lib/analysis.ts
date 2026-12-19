@@ -6,6 +6,7 @@ import { assertGeminiConfigured } from "@/lib/ai/gemini";
 import { generateInsights, type GroundedInsight } from "@/lib/ai/grounded";
 import type { AnalysisObjective } from "@/lib/ai/prompts";
 import { ApiError } from "@/lib/api-response";
+import { recordConsent } from "@/lib/consent";
 import { CONSENT_VERSION } from "@/lib/constants";
 import type { Owner } from "@/lib/ownership";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
@@ -75,7 +76,7 @@ async function storeInsights(projectId: string, insights: GroundedInsight[]): Pr
   }
 }
 
-async function getObjective(projectId: string): Promise<AnalysisObjective> {
+export async function getObjective(projectId: string): Promise<AnalysisObjective> {
   const { data, error } = await createAdminSupabaseClient()
     .from("projects")
     .select("year, focus, goals")
@@ -95,10 +96,7 @@ export async function runAnalysis(owner: Owner, projectId: string): Promise<Anal
   }
 
   try {
-    const { error } = await createAdminSupabaseClient()
-      .from("consent_records")
-      .insert({ project_id: projectId, purpose: "ai_analysis", version: CONSENT_VERSION });
-    if (error) throw error;
+    await recordConsent(projectId, "ai_analysis", CONSENT_VERSION);
 
     const objective = await getObjective(projectId);
     const context = await prepareAnalysisContext(owner, projectId, {

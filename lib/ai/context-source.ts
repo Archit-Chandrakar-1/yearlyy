@@ -1,16 +1,55 @@
 // Responsibility: the only way to load records for AI use. It checks ownership, then filters by
 // project in every query. The admin client bypasses row level security, so both steps matter.
 import "server-only";
-import { buildRecordContext, type ContextResult, type RecordFilter, type SourceRecord } from "@/lib/ai/context-builder";
+import {
+  buildActionPlanContext,
+  buildRecordContext,
+  type ActionPlanContext,
+  type AiContext,
+  type ContextResult,
+  type RecordFilter,
+  type SourceRecord,
+} from "@/lib/ai/context-builder";
 import { MAX_CANDIDATE_RECORDS } from "@/lib/ai/context-policy";
 import { scopeQuestion, type QuestionScope } from "@/lib/ai/question-scope";
 import { assertProjectOwner, type Owner } from "@/lib/ownership";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { measure } from "@/lib/timing";
-import type { DataSourceKind } from "@/lib/types";
+import type { DataSourceKind, Insight } from "@/lib/types";
 
 // Supabase returns at most 1,000 rows per request by default.
 const PAGE_SIZE = 1000;
+
+// `metadata` is deliberately left out.
+const RECORD_COLUMNS =
+  "id, project_id, data_source_id, source_row, occurred_on, title, description, category, amount, currency";
+
+interface RecordRow {
+  id: string;
+  project_id: string;
+  data_source_id: string;
+  source_row: number;
+  occurred_on: string | null;
+  title: string;
+  description: string | null;
+  category: string | null;
+  amount: number | string | null;
+  currency: string | null;
+}
+
+const toRecord = (row: RecordRow): Omit<SourceRecord, "sourceKind"> => ({
+  id: row.id,
+  projectId: row.project_id,
+  dataSourceId: row.data_source_id,
+  sourceRow: row.source_row,
+  occurredOn: row.occurred_on,
+  title: row.title,
+  description: row.description,
+  category: row.category,
+  // Postgres numerics can arrive as text.
+  amount: row.amount === null ? null : Number(row.amount),
+  currency: row.currency,
+});
 
 async function loadRecords(projectId: string, scope?: QuestionScope): Promise<SourceRecord[]> {
   const supabase = createAdminSupabaseClient();
@@ -24,10 +63,9 @@ async function loadRecords(projectId: string, scope?: QuestionScope): Promise<So
 
   const records: SourceRecord[] = [];
   for (let from = 0; from < MAX_CANDIDATE_RECORDS; from += PAGE_SIZE) {
-    // `metadata` is deliberately not selected.
     let query = supabase
       .from("normalized_records")
-      .select("id, project_id, data_source_id, source_row, occurred_on, title, description, category, amount, currency")
+      .select(RECORD_COLUMNS)
       .eq("project_id", projectId)
       .in("data_source_id", [...kindById.keys()]);
     if (scope?.dateRange) {
@@ -40,27 +78,14 @@ async function loadRecords(projectId: string, scope?: QuestionScope): Promise<So
     if (error) throw error;
 
     for (const row of data) {
-      records.push({
-        id: row.id,
-        projectId: row.project_id,
-        dataSourceId: row.data_source_id,
-        sourceRow: row.source_row,
-        occurredOn: row.occurred_on,
-        title: row.title,
-        description: row.description,
-        category: row.category,
-        // Postgres numerics can arrive as text.
-        amount: row.amount === null ? null : Number(row.amount),
-        currency: row.currency,
-        sourceKind: kindById.get(row.data_source_id)!,
-      });
+      records.push({ ...toRecord(row), sourceKind: kindById.get(row.data_source_id)! });
     }
     if (data.length < PAGE_SIZE) break;
   }
   return records;
 }
 
-const describeContext = (result: ContextResult) =>
+const describeContext = (result: ContextResult<AiContext>) =>
   result.status === "ready"
     ? { records: result.context.items.length, contextCharacters: result.context.characters }
     : { records: 0, contextCharacters: 0 };
@@ -90,6 +115,29 @@ export async function prepareChatContext(
   return measure(
     "ai.context.chat",
     async () => buildRecordContext(purpose, await loadRecords(projectId, scope), scope),
+    describeContext,
+  );
+}
+
+/** Loads only the records that the project's validated insights cite. */
+export async function prepareActionPlanContext(
+  owner: Owner,
+  projectId: string,
+  insights: Insight[],
+): Promise<ContextResult<ActionPlanContext>> {
+  await assertProjectOwner(owner, projectId);
+  const citedIds = [...new Set(insights.flatMap(({ evidence }) => evidence.map(({ recordId }) => recordId)))];
+  return measure(
+    "ai.context.action_plan",
+    async () => {
+      const { data, error } = await createAdminSupabaseClient()
+        .from("normalized_records")
+        .select(RECORD_COLUMNS)
+        .eq("project_id", projectId)
+        .in("id", citedIds);
+      if (error) throw error;
+      return buildActionPlanContext(insights, data.map(toRecord));
+    },
     describeContext,
   );
 }

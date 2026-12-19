@@ -1,7 +1,15 @@
 // Responsibility: Zod schemas for project-scoped API inputs (everything except file uploads).
 // Safe to import from client components for form validation.
 import { z } from "zod";
-import { CHAT_CONSENT_VERSION, CONSENT_VERSION, MAX_QUESTION_LENGTH, PROJECT_FOCUSES } from "@/lib/constants";
+import {
+  CHAT_CONSENT_VERSION,
+  CONSENT_VERSION,
+  LEVELS,
+  MAX_ACTION_LENGTH,
+  MAX_QUESTION_LENGTH,
+  MAX_SCHEDULE_LENGTH,
+  PROJECT_FOCUSES,
+} from "@/lib/constants";
 
 // POST /api/projects
 export const createProjectSchema = z.object({
@@ -30,7 +38,28 @@ export const chatRequestSchema = z.object({
 });
 
 // POST /api/action-plan
-export const actionPlanRequestSchema = z.object({ projectId: z.uuid() });
+export const createActionPlanSchema = z.object({
+  projectId: z.uuid(),
+  /** Must be true to overwrite a saved plan, including the user's edits. */
+  replaceExisting: z.boolean().default(false),
+});
+
+// GET and DELETE /api/action-plan
+export const actionPlanProjectSchema = z.object({ projectId: z.uuid() });
+
+// PATCH /api/action-plan
+const actionTarget = { projectId: z.uuid(), actionId: z.uuid() };
+export const updateActionPlanSchema = z.discriminatedUnion("operation", [
+  z.object({
+    ...actionTarget,
+    operation: z.literal("edit"),
+    action: z.string().trim().min(3).max(MAX_ACTION_LENGTH),
+    schedule: z.string().trim().min(1).max(MAX_SCHEDULE_LENGTH),
+    effort: z.enum(LEVELS),
+  }),
+  z.object({ ...actionTarget, operation: z.literal("accept"), isAccepted: z.boolean() }),
+  z.object({ ...actionTarget, operation: z.literal("remove") }),
+]);
 
 // Route params for /api/share/[shareId]
 export const shareParamsSchema = z.object({ shareId: z.uuid() });
@@ -42,5 +71,6 @@ export const updateShareSchema = z.object({
 });
 
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type UpdateActionPlanInput = z.infer<typeof updateActionPlanSchema>;
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
 export type UpdateShareInput = z.infer<typeof updateShareSchema>;
