@@ -25,7 +25,7 @@ export function PlanTimeline({ actions }: { actions: PlanAction[] }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-dark/75">No step here: your evidence doesn’t point to one.</p>
+                <p className="mt-3 text-dark/75">No steps for this period.</p>
               )}
             </section>
           );
