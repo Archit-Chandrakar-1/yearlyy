@@ -57,6 +57,21 @@ describe("evidence validation", () => {
     });
   });
 
+  it("drops an insight whose fact has a number or name the records do not contain", async () => {
+    reply(
+      makeAnalysisReply({
+        achievements: [
+          makeAnalysisItem(["r2"], "Kept"),
+          { ...makeAnalysisItem(["r2"], "Wrong number"), observed_fact: "You went to 48 meetings." },
+          { ...makeAnalysisItem(["r2"], "Wrong name"), observed_fact: "You met with Globex every month." },
+        ],
+      }),
+    );
+    const result = await generateInsights(buildRecordContext("analysis", makeYear(12)), OBJECTIVE);
+    if (result.status !== "ok") throw new Error(result.message);
+    expect(result.data.map(({ title }) => title)).toEqual(["Your 2025", "Kept"]);
+  });
+
   it("drops a year summary that has no valid evidence", async () => {
     reply(makeAnalysisReply({ year_summary: { text: "A great year", evidence_ids: ["r99"] }, patterns: [makeAnalysisItem(["r1"])] }));
     const result = await generateInsights(buildRecordContext("analysis", makeYear(12)), OBJECTIVE);

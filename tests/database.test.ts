@@ -153,3 +153,51 @@ describe("isolation", () => {
     expect(rows).toEqual([]);
   });
 });
+
+describe("project_coverage", () => {
+  const coverage = (userId: string | null, projectId: string) =>
+    as<{ month: string | null; entries: number }>(userId, "select * from project_coverage($1) order by month", [projectId]);
+
+  it("counts entries by month without career data, and only for the project's owner", async () => {
+    const addSource = async (kind: string, dates: Array<string | null>) => {
+      const [{ id }] = await as<{ id: string }>(
+        adult, "insert into data_sources (project_id, kind, format, file_name) values ($1, $2, 'csv', 'x') returning id", [adultProject, kind],
+      );
+      for (const date of dates) {
+        await as(
+          adult,
+          "insert into normalized_records (project_id, data_source_id, source_row, occurred_on, title) values ($1, $2, 1, $3, 'x')",
+          [adultProject, id, date],
+        );
+      }
+    };
+    await addSource("calendar", ["2026-01-05", "2026-01-31", "2026-03-01", null]);
+    await addSource("career", ["2026-06-01"]);
+
+    expect(await coverage(adult, adultProject)).toEqual([
+      { month: "2026-01", entries: 2 },
+      { month: "2026-03", entries: 1 },
+      { month: null, entries: 1 },
+    ]);
+    expect(await coverage(existing, adultProject)).toEqual([]);
+    await expect(coverage(null, adultProject)).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("indexes", () => {
+  it("cover project and date lookups, and the efficiency migration can run again", async () => {
+    await db.exec(read("006_efficiency.sql"));
+    const { rows } = await db.query<{ indexdef: string }>("select indexdef from pg_indexes where schemaname = 'public'");
+    const definitions = rows.map(({ indexdef }) => indexdef).join("\n");
+    for (const index of [
+      "projects USING btree (user_id, created_at DESC)",
+      "data_sources USING btree (project_id, created_at)",
+      "normalized_records USING btree (project_id, occurred_on)",
+      "insights USING btree (project_id)",
+      "insight_evidence USING btree (project_id)",
+      "chat_messages USING btree (project_id, created_at)",
+    ]) {
+      expect(definitions).toContain(index);
+    }
+  });
+});

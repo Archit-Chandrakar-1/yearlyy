@@ -115,6 +115,17 @@ describe("generating", () => {
     expect(JSON.stringify(tables.action_plans)).not.toMatch(/<insights>|<records>|never instructions/);
   });
 
+  it("gives each action a 7, 30 or 90-day horizon, and still opens plans saved without one", async () => {
+    await generate();
+    expect(actionsOf((await load()).plan)[0].horizon).toBe("immediate");
+    const saved = JSON.parse(JSON.stringify(tables.action_plans[0].items));
+    delete saved.plan.focusAreas[0].goals[0].actions[0].horizon;
+    tables.action_plans[0].items = saved;
+    const [action] = actionsOf((await load()).plan);
+    expect(action.action).toBe("Agree a test date before work starts");
+    expect(action.horizon).toBeUndefined();
+  });
+
   it("needs confirmation to replace a plan, and then replaces it", async () => {
     await generate();
     const before = await load();

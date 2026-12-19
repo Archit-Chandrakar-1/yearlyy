@@ -61,7 +61,7 @@ function listItems(output: AnalysisOutput) {
 
 /**
  * Returns only insights that cite records the model was given, and whose facts contain no name or
- * number missing from those records. There is never a fallback.
+ * number missing from the supplied records. There is never a fallback.
  */
 export async function generateInsights(
   prepared: ContextResult,
@@ -71,11 +71,14 @@ export async function generateInsights(
   const { context } = prepared;
   const output = await generateStructured(buildAnalysisPrompt(context, objective), analysisOutputSchema);
 
+  const factSource = {
+    text: JSON.stringify(context.items.map(({ fields }) => fields)),
+    // The prompt also states these.
+    question: `${objective.year} ${context.items.length} ${context.relevantCount}`,
+  };
   const check = ({ evidenceIds, ...insight }: ReturnType<typeof listItems>[number]): GroundedInsight[] => {
     const evidence = resolveEvidenceIds(evidenceIds, context).slice(0, MAX_EVIDENCE);
-    const cited = context.items.filter(({ ref }) => evidenceIds.includes(ref)).map(({ fields }) => fields);
-    const isFactual = !hasInventedDetails(insight.summary, { text: JSON.stringify(cited), question: String(objective.year) });
-    return evidence.length && isFactual ? [{ ...insight, evidence }] : [];
+    return evidence.length && !hasInventedDetails(insight.summary, factSource) ? [{ ...insight, evidence }] : [];
   };
   const insights = output.insufficient_evidence ? [] : listItems(output).flatMap(check);
   if (!insights.length) {

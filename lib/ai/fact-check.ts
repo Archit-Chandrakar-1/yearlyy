@@ -7,7 +7,7 @@ const MONTHS = [
   "july", "august", "september", "october", "november", "december",
 ];
 // Capitalised words that are not names. Anything else capitalised mid-sentence must be in the source.
-const ORDINARY_WORDS = new Set(["i", "ai", "you", "your", "ok", "pm", "kpi", "kpis", "okr", "okrs", "roi", "cv", "faq", "pdf", "linkedin", "github", ...MONTHS]);
+const ORDINARY_WORDS = new Set(["i", "ai", "you", "your", "ok", "pm", "kpi", "kpis", "okr", "okrs", "roi", "cv", "faq", "pdf", "linkedin", "github", "q1", "q2", "q3", "q4", ...MONTHS]);
 
 const getNumbers = (text: string) =>
   (text.replace(/(\d),(?=\d{2,3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);

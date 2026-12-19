@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { FocusAreaCard } from "@/components/action-plan/focus-area-card";
-import { PlanTimeline } from "@/components/action-plan/plan-timeline";
 import { PlanStarter } from "@/components/action-plan/plan-starter";
+import { PlanTimeline } from "@/components/action-plan/plan-timeline";
 import { EvidenceDrawer } from "@/components/dashboard/evidence-drawer";
 import { ProjectGate } from "@/components/project/project-gate";
 import { Button, secondaryButtonStyles } from "@/components/ui/button";
