@@ -19,7 +19,8 @@ export const insightOutputSchema = z.object({
 });
 
 export const analysisOutputSchema = z.object({
-  insights: z.array(insightOutputSchema).min(1),
+  // May be empty: forcing a minimum would push the model to invent insights.
+  insights: z.array(insightOutputSchema),
 });
 
 export const chatOutputSchema = z.object({

@@ -4,9 +4,10 @@
 // add a { kind: "user"; userId: string } variant to Owner, resolve it in requireOwner, and
 // compare projects.user_id in assertProjectOwner. Route handlers do not need to change.
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
-import { ApiError, notImplemented } from "@/lib/api-response";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { ApiError } from "@/lib/api-response";
 import { OWNER_TOKEN_HEADER } from "@/lib/constants";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export type Owner = { kind: "anonymous"; tokenHash: string };
 
@@ -37,12 +38,20 @@ export function requireOwner(request: Request): Owner {
 }
 
 /**
- * Must be awaited before any private project data is read or written. It throws until it is
- * implemented, so access fails closed.
- *
- * Next: load projects.owner_token_hash by ID and compare it using timingSafeEqual. Throw the
- * same NOT_FOUND for a missing project and a wrong token, so project IDs cannot be probed.
+ * Must be awaited before any private project data is read or written. A missing project and a
+ * wrong token give the same 404, so project IDs cannot be probed.
  */
-export async function assertProjectOwner(_owner: Owner, _projectId: string): Promise<void> {
-  throw notImplemented("Project ownership check");
+export async function assertProjectOwner(owner: Owner, projectId: string): Promise<void> {
+  const { data, error } = await createAdminSupabaseClient()
+    .from("projects")
+    .select("owner_token_hash")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) throw error;
+
+  const stored = Buffer.from(data?.owner_token_hash ?? "", "hex");
+  const provided = Buffer.from(owner.tokenHash, "hex");
+  if (stored.length !== provided.length || !timingSafeEqual(stored, provided)) {
+    throw new ApiError("NOT_FOUND", "Project not found");
+  }
 }

@@ -1,6 +1,6 @@
 // Responsibility: serve a published review to anyone, and let its owner publish or unpublish it.
 import { notImplemented, parseInput, readJson, withApiErrors } from "@/lib/api-response";
-import { requireOwner } from "@/lib/ownership";
+import { assertProjectOwner, requireOwner } from "@/lib/ownership";
 import { shareParamsSchema, updateShareSchema } from "@/lib/validators/project";
 
 type Context = { params: Promise<{ shareId: string }> };
@@ -15,10 +15,11 @@ export const GET = withApiErrors(async (_request, { params }: Context) => {
 
 // Owner only. Success: 200 { shareId: string, isPublished: boolean }
 export const PATCH = withApiErrors(async (request, { params }: Context) => {
-  requireOwner(request);
+  const owner = requireOwner(request);
   parseInput(shareParamsSchema, await params);
-  parseInput(updateShareSchema, await readJson(request));
-  // Next: assertProjectOwner(), check shareId belongs to projectId, generate the story on
+  const { projectId } = parseInput(updateShareSchema, await readJson(request));
+  await assertProjectOwner(owner, projectId);
+  // Next: check shareId belongs to projectId, generate the story on
   // first publish, then update is_published.
   throw notImplemented("Review publishing", 200);
 });

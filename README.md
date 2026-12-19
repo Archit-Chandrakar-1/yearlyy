@@ -2,8 +2,9 @@
 
 Upload a year of your own data and get an evidence-backed review and a plan for the next year.
 
-**Status: project skeleton.** Valid API requests return `501 NOT_IMPLEMENTED`, and pages show placeholders.
-There is no login.
+**Status: early build.** Creating and deleting projects is implemented in the API but untested on live Supabase. Other
+features return `501 NOT_IMPLEMENTED`, and pages show placeholders. There is no login.
+See [docs/evaluation-report.md](docs/evaluation-report.md) for what is verified and what is missing.
 
 Stack: Next.js 15 (App Router), TypeScript, Tailwind CSS 3, Supabase PostgreSQL, Gemini, Recharts and Zod.
 
@@ -17,12 +18,15 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The skeleton runs with the environment variables left empty.
+Open http://localhost:3000. Pages work with the environment variables left empty. API requests that
+reach the database need the Supabase variables, and return a 500 error without them.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the development server |
 | `npm run typecheck` | Check types |
+| `npm run lint` | Check code style and common mistakes |
+| `npm test` | Run the safety and validation tests |
 | `npm run build` | Build for production |
 | `npm start` | Serve the production build |
 
