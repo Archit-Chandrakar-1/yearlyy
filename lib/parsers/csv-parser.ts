@@ -14,9 +14,11 @@ export function parseCsv(text: string): RawRow[] {
     throw new ApiError("VALIDATION_ERROR", "This CSV file has an unclosed quotation mark");
   }
 
+  const misaligned = new Set(errors.flatMap((error) => (error.type === "FieldMismatch" ? (error.row ?? []) : [])));
   const columns = (meta.fields ?? []).filter(Boolean);
   return data.map((row, index) => ({
     sourceRow: index + 1,
     values: Object.fromEntries(columns.map((name) => [name, String(row[name] ?? "").trim()])),
+    ...(misaligned.has(index) && { isMisaligned: true }),
   }));
 }

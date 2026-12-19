@@ -7,7 +7,7 @@ import { uploadPreviewSchema } from "@/lib/validators/upload";
 
 // Success: 200 UploadPreview
 export const POST = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const { projectId, file } = parseInput(uploadPreviewSchema, await readFormData(request));
   await assertProjectOwner(owner, projectId);
   return NextResponse.json(await previewUpload(projectId, file));

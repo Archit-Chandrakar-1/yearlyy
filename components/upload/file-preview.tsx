@@ -1,5 +1,6 @@
 "use client";
 // Responsibility: shows sample rows before saving, and lets the user leave columns out.
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -8,6 +9,7 @@ import { formatDate } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 interface FilePreviewProps {
+  projectId: string;
   pending: PendingUpload;
   year: number;
   isSaving: boolean;
@@ -15,8 +17,8 @@ interface FilePreviewProps {
   onCancel: () => void;
 }
 
-export function FilePreview({ pending, year, isSaving, onSave, onCancel }: FilePreviewProps) {
-  const { columns, sampleRows, recordCount, skippedCount, dateRange } = pending.preview;
+export function FilePreview({ projectId, pending, year, isSaving, onSave, onCancel }: FilePreviewProps) {
+  const { columns, sampleRows, recordCount, skippedCount, dateRange, isCareerDataset } = pending.preview;
   const sensitive = columns.filter((column) => column.isSensitive).map((column) => column.name);
   const [excluded, setExcluded] = useState<string[]>(sensitive);
 
@@ -37,6 +39,16 @@ export function FilePreview({ pending, year, isSaving, onSave, onCancel }: FileP
           {recordCount > 0 && !dateRange && " No dates were found, so monthly patterns won’t be visible."}
         </p>
       </div>
+
+      {isCareerDataset && (
+        <p className="rounded-2xl bg-primary/25 px-5 py-4">
+          This looks like a career dataset.{" "}
+          <Link href={`/project/${projectId}/career`} className="font-semibold underline underline-offset-2">
+            Add it on Career Review
+          </Link>{" "}
+          to get your career review and ask questions about it.
+        </p>
+      )}
 
       <fieldset>
         <legend className="font-medium">Columns to keep</legend>

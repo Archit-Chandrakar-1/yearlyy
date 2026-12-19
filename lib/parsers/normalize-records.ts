@@ -7,6 +7,8 @@ export interface RawRow {
   /** 1-based position in the uploaded file, not counting a header row. */
   sourceRow: number;
   values: Record<string, string>;
+  /** The row has more or fewer fields than the header. */
+  isMisaligned?: boolean;
 }
 
 const MAX_TITLE = 200;

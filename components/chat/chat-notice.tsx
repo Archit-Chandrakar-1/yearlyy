@@ -7,7 +7,8 @@ export function ChatNotice({ isAccepted, onChange }: { isAccepted: boolean; onCh
     <Card>
       <h2 className="text-xl font-semibold tracking-tight">Before you ask</h2>
       <p className="mt-2 max-w-2xl">
-        Each question is sent to Google Gemini with up to 100 of your entries that match it. We hide emails,
+        Each question is sent to Google Gemini with your last two questions and answers in the conversation,
+        and up to 100 of your entries that match. We hide emails,
         phone numbers, ID numbers and the names we recognise, but some details may be missed. On Google’s free
         plan, this content may be used to improve its products. Questions and answers are saved in this project.
       </p>

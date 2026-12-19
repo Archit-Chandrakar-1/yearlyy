@@ -1,57 +1,86 @@
-// Responsibility: the only place that decides who owns a project.
-//
-// Today an owner is whoever holds the project's anonymous token. When Supabase Auth is added,
-// add a { kind: "user"; userId: string } variant to Owner, resolve it in requireOwner, and
-// compare projects.user_id in assertProjectOwner. Route handlers do not need to change.
+// Responsibility: the only place that decides who is logged in, whether they confirmed they are
+// 18 or older, and who owns a project. Row level security enforces the same rules in the database
+// (supabase/migrations/004_auth.sql and 005_age_confirmation.sql).
 import "server-only";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/api-response";
-import { OWNER_TOKEN_HEADER } from "@/lib/constants";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { PRIVACY_NOTICE_VERSION, TERMS_VERSION } from "@/lib/constants";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-export type Owner = { kind: "anonymous"; tokenHash: string };
-
-// 32 random bytes encoded as base64url.
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-/**
- * SHA-256 is sufficient here, unlike for passwords: the token has 256 bits of randomness,
- * so it cannot be guessed offline.
- */
-function hashOwnerToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+export interface Owner {
+  /** The Supabase Auth user ID, the same value as auth.uid() in the database. */
+  userId: string;
+  email: string;
 }
 
-/** Return `token` to the browser once, at project creation. Store only `tokenHash`. */
-export function createOwnerToken(): { token: string; tokenHash: string } {
-  const token = randomBytes(32).toString("base64url");
-  return { token, tokenHash: hashOwnerToken(token) };
+/** The logged-in user, or null. The session token's signature is verified, not just read. */
+export async function getOwner(): Promise<Owner | null> {
+  // Public pages still work before the app is set up.
+  if (!getSupabaseEnv()) return null;
+  const { data } = await createServerSupabaseClient().auth.getClaims();
+  return data ? { userId: data.claims.sub, email: data.claims.email ?? "" } : null;
 }
 
-/** Identifies the caller, or throws 401. This does not prove access to any project. */
-export function requireOwner(request: Request): Owner {
-  const token = request.headers.get(OWNER_TOKEN_HEADER);
-  if (!token || !TOKEN_PATTERN.test(token)) {
-    throw new ApiError("UNAUTHORIZED", "A valid owner token is required");
-  }
-  return { kind: "anonymous", tokenHash: hashOwnerToken(token) };
+/** The logged-in user, or throws 401. Their age may not be confirmed, so never give them data. */
+export async function requireLogin(): Promise<Owner> {
+  const owner = await getOwner();
+  if (!owner) throw new ApiError("UNAUTHORIZED", "Log in to continue");
+  return owner;
 }
 
-/**
- * Must be awaited before any private project data is read or written. A missing project and a
- * wrong token give the same 404, so project IDs cannot be probed.
- */
-export async function assertProjectOwner(owner: Owner, projectId: string): Promise<void> {
-  const { data, error } = await createAdminSupabaseClient()
-    .from("projects")
-    .select("owner_token_hash")
-    .eq("id", projectId)
+export async function hasConfirmedAge({ userId }: Owner): Promise<boolean> {
+  const { data, error } = await createServerSupabaseClient()
+    .from("age_confirmations")
+    .select("age_confirmed")
+    .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
+  return data?.age_confirmed === true;
+}
 
-  const stored = Buffer.from(data?.owner_token_hash ?? "", "hex");
-  const provided = Buffer.from(owner.tokenHash, "hex");
-  if (stored.length !== provided.length || !timingSafeEqual(stored, provided)) {
-    throw new ApiError("NOT_FOUND", "Project not found");
+/** Records that the user is 18 or older. The database sets the time. */
+export async function confirmAge({ userId }: Owner): Promise<void> {
+  const { error } = await createServerSupabaseClient().from("age_confirmations").upsert({
+    user_id: userId,
+    age_confirmed: true,
+    privacy_notice_version: PRIVACY_NOTICE_VERSION,
+    terms_version: TERMS_VERSION,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Identifies an adult caller, or throws 401 or 403. Every private route starts with this. It does
+ * not prove access to any project.
+ */
+export async function requireOwner(): Promise<Owner> {
+  const owner = await requireLogin();
+  if (!(await hasConfirmedAge(owner))) {
+    throw new ApiError("AGE_NOT_CONFIRMED", "Confirm that you are 18 or older to continue");
   }
+  return owner;
+}
+
+/** The same check for pages: opens the login or age page instead of throwing. */
+export async function requirePageOwner(): Promise<Owner> {
+  const owner = await getOwner();
+  if (!owner) redirect("/login");
+  if (!(await hasConfirmedAge(owner))) redirect("/confirm-age");
+  return owner;
+}
+
+/**
+ * Must be awaited before any private project data is read or written. A missing project and
+ * someone else's project give the same 404, so project IDs cannot be probed.
+ */
+export async function assertProjectOwner(owner: Owner, projectId: string): Promise<void> {
+  const { data, error } = await createServerSupabaseClient()
+    .from("projects")
+    .select("id")
+    .eq("id", projectId)
+    .eq("user_id", owner.userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ApiError("NOT_FOUND", "Project not found");
 }

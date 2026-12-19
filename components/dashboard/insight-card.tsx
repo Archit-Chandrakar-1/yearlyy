@@ -2,7 +2,7 @@
 // Responsibility: one insight, with a control that opens its evidence.
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { INSIGHT_TYPE_LABELS } from "@/lib/labels";
+import { getConfidenceLabel, INSIGHT_TYPE_LABELS } from "@/lib/labels";
 import type { SourcedInsight } from "@/lib/types";
 
 interface InsightCardProps {
@@ -38,7 +38,7 @@ export function InsightCard({ insight, onShowEvidence }: InsightCardProps) {
         </Button>
         <span className="text-sm text-dark/75">
           Based on {count} {count === 1 ? "entry" : "entries"}
-          {insight.confidence < 0.5 && ", low confidence"}
+          , {getConfidenceLabel(insight.confidence).toLowerCase()}
         </span>
       </div>
     </Card>

@@ -5,14 +5,14 @@ import { GET as getAnalysis } from "@/app/api/analysis/[projectId]/route";
 import { POST as runAnalysis } from "@/app/api/analysis/route";
 import { POST as preview } from "@/app/api/uploads/preview/route";
 import { POST as upload } from "@/app/api/uploads/route";
-import { CONSENT_VERSION, OWNER_TOKEN_HEADER } from "@/lib/constants";
-import { createOwnerToken } from "@/lib/ownership";
-import { createFakeSupabase } from "./helpers/fake-supabase";
+import { CONSENT_VERSION } from "@/lib/constants";
+import { createFakeSupabase, OTHER_USER_ID, USER_ID } from "./helpers/fake-supabase";
 import { makeAnalysisItem, makeAnalysisReply } from "./helpers/records";
 
 const db = vi.hoisted(() => ({ client: null as unknown }));
 const generateContent = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabaseClient: () => db.client }));
+vi.mock("@/lib/supabase/env", () => ({ getSupabaseEnv: () => ({}) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: () => db.client }));
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = { generateContent };
@@ -21,8 +21,6 @@ vi.mock("@google/genai", () => ({
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const THEIRS = "22222222-2222-4222-8222-222222222222";
-const { token, tokenHash } = createOwnerToken();
-const headers = { [OWNER_TOKEN_HEADER]: token };
 let tables: Record<string, Array<Record<string, unknown>>>;
 
 beforeEach(() => {
@@ -33,8 +31,8 @@ beforeEach(() => {
   generateContent.mockReset();
   tables = {
     projects: [
-      { id: MINE, owner_token_hash: tokenHash, year: 2026, status: "draft", updated_at: "2026-01-01" },
-      { id: THEIRS, owner_token_hash: "0".repeat(64), year: 2026, status: "draft", updated_at: "2026-01-01" },
+      { id: MINE, user_id: USER_ID, year: 2026, status: "draft", updated_at: "2026-01-01" },
+      { id: THEIRS, user_id: OTHER_USER_ID, year: 2026, status: "draft", updated_at: "2026-01-01" },
     ],
     data_sources: [{ id: "their-source", project_id: THEIRS, kind: "journal", file_name: "theirs.txt" }],
     normalized_records: [
@@ -52,12 +50,12 @@ function uploadRequest(file: File, excludedColumns: string[] = []) {
   body.set("kind", "calendar");
   body.set("file", file);
   body.set("excludedColumns", JSON.stringify(excludedColumns));
-  return new NextRequest("http://localhost/api/uploads", { method: "POST", headers, body });
+  return new NextRequest("http://localhost/api/uploads", { method: "POST", body });
 }
 const analyse = (body: object = { projectId: MINE, consentVersion: CONSENT_VERSION }) =>
-  runAnalysis(new NextRequest("http://localhost/api/analysis", { method: "POST", headers, body: JSON.stringify(body) }), {});
+  runAnalysis(new NextRequest("http://localhost/api/analysis", { method: "POST", body: JSON.stringify(body) }), {});
 const loadInsights = async () =>
-  (await getAnalysis(new NextRequest("http://localhost/api/analysis/x", { headers }), { params: Promise.resolve({ projectId: MINE }) })).json();
+  (await getAnalysis(new NextRequest("http://localhost/api/analysis/x"), { params: Promise.resolve({ projectId: MINE }) })).json();
 const myRecords = () => tables.normalized_records.filter((row) => row.project_id === MINE);
 
 const reply = (...achievements: object[]) =>

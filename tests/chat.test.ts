@@ -2,16 +2,16 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getHistory } from "@/app/api/chat/[projectId]/route";
 import { POST as ask } from "@/app/api/chat/route";
-import { CHAT_CONSENT_VERSION, MAX_QUESTION_LENGTH, OWNER_TOKEN_HEADER } from "@/lib/constants";
-import { createOwnerToken } from "@/lib/ownership";
+import { CHAT_CONSENT_VERSION, MAX_QUESTION_LENGTH } from "@/lib/constants";
 import { getStarterQuestions } from "@/lib/starter-questions";
-import type { ChatMessage } from "@/lib/types";
-import { createFakeSupabase } from "./helpers/fake-supabase";
+import type { ChatHistory } from "@/lib/types";
+import { createFakeSupabase, OTHER_USER_ID, USER_ID } from "./helpers/fake-supabase";
 import { makeChatReply } from "./helpers/records";
 
 const db = vi.hoisted(() => ({ client: null as unknown }));
 const generateContent = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabaseClient: () => db.client }));
+vi.mock("@/lib/supabase/env", () => ({ getSupabaseEnv: () => ({}) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: () => db.client }));
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = { generateContent };
@@ -20,7 +20,6 @@ vi.mock("@google/genai", () => ({
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const THEIRS = "22222222-2222-4222-8222-222222222222";
-const mine = createOwnerToken();
 let tables: Record<string, Array<Record<string, unknown>>>;
 let logs: string[];
 
@@ -46,8 +45,8 @@ beforeEach(() => {
   generateContent.mockReset();
   tables = {
     projects: [
-      { id: MINE, owner_token_hash: mine.tokenHash, year: 2025 },
-      { id: THEIRS, owner_token_hash: "0".repeat(64), year: 2025 },
+      { id: MINE, user_id: USER_ID, year: 2025 },
+      { id: THEIRS, user_id: OTHER_USER_ID, year: 2025 },
     ],
     data_sources: [
       { id: `source-${MINE}`, project_id: MINE, kind: "calendar", file_name: "calendar.csv" },
@@ -67,14 +66,13 @@ const post = (body: object = {}, projectId = MINE) =>
   ask(
     new NextRequest("http://localhost/api/chat", {
       method: "POST",
-      headers: { [OWNER_TOKEN_HEADER]: mine.token },
       body: JSON.stringify({ projectId, question: QUESTION, consentVersion: CHAT_CONSENT_VERSION, ...body }),
     }),
     {},
   );
 const history = async () =>
   (
-    await getHistory(new NextRequest("http://localhost/api/chat/x", { headers: { [OWNER_TOKEN_HEADER]: mine.token } }), {
+    await getHistory(new NextRequest("http://localhost/api/chat/x"), {
       params: Promise.resolve({ projectId: MINE }),
     })
   ).json();
@@ -93,12 +91,14 @@ describe("asking", () => {
 
   it("saves the question and answer, and loads them in order with their evidence", async () => {
     reply();
-    await post();
+    const { conversationId } = await (await post()).json();
     // Real questions are never asked within the same few milliseconds.
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await post({ question: "Was there a meeting?" });
-    const { messages, hasConsent } = (await history()) as { messages: ChatMessage[]; hasConsent: boolean };
+    await post({ question: "Was there a meeting?", conversationId });
+    const { conversations, hasConsent } = (await history()) as ChatHistory;
     expect(hasConsent).toBe(true);
+    expect(conversations).toHaveLength(1);
+    const [{ messages }] = conversations;
     expect(messages.map(({ content, answer }) => [content, answer !== null])).toEqual([
       [QUESTION, false],
       ["There was a team meeting in March.", true],
@@ -122,7 +122,50 @@ describe("asking", () => {
     const { messages } = await response.json();
     expect(messages[1].answer).toMatchObject({ isInsufficient: true, evidence: [] });
     expect(generateContent).not.toHaveBeenCalled();
-    expect((await history()).messages).toHaveLength(2);
+    expect((await history()).conversations[0].messages).toHaveLength(2);
+  });
+
+  it("keeps conversations apart, newest first, and still shows messages saved before they existed", async () => {
+    reply();
+    tables.chat_messages = [
+      { id: "old", project_id: MINE, role: "user", content: "Old question", evidence: [], created_at: "2025-01-01T00:00:00Z" },
+    ];
+    const first = await (await post()).json();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await (await post({ question: "Was there another meeting?" })).json();
+    const { conversations } = (await history()) as ChatHistory;
+    expect(conversations.map(({ id, messages }) => [id, messages.length])).toEqual([
+      [second.conversationId, 2],
+      [first.conversationId, 2],
+      [null, 1],
+    ]);
+  });
+
+  it("sends only the last two exchanges of the same conversation, shortened and redacted", async () => {
+    reply();
+    const { conversationId } = await (await post({ question: "FIRST meeting question" })).json();
+    for (const question of ["SECOND meeting question", `THIRD meeting with asha@example.com ${"x".repeat(400)}`]) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await post({ question, conversationId });
+    }
+    await post({ question: "OTHER meeting question" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    generateContent.mockClear();
+    await post({ question: "And the meeting after?", conversationId });
+    const sent = String(generateContent.mock.calls[0][0].contents);
+    expect(sent).toMatch(/SECOND[\s\S]*THIRD/);
+    expect(sent).not.toMatch(/FIRST|OTHER|asha@example|x{301}/);
+    expect(generateContent.mock.calls[0][0].config.maxOutputTokens).toBe(2048);
+  });
+
+  it("understands a short follow-up from the question before it", async () => {
+    reply();
+    const { conversationId } = await (await post()).json();
+    generateContent.mockClear();
+    await post({ question: "Why was that?", conversationId });
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    await post({ question: "Why was that?" });
+    expect(generateContent).toHaveBeenCalledTimes(1);
   });
 
   it("never stores the prompt", async () => {

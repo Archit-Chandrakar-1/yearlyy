@@ -9,7 +9,7 @@ type Context = { params: Promise<{ projectId: string }> };
 
 // Success: 200 AnalysisState
 export const GET = withApiErrors(async (request, { params }: Context) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const { projectId } = parseInput(projectParamsSchema, await params);
   await assertProjectOwner(owner, projectId);
   return NextResponse.json(await getAnalysis(projectId));

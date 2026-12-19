@@ -1,12 +1,11 @@
-// Responsibility: browser Supabase client, using the publishable key only.
-// Unused until Supabase Auth is added. Row level security gives that key no table access,
-// so the browser reads and writes project data through /api routes.
-import { createClient } from "@supabase/supabase-js";
+// Responsibility: browser Supabase client, using the publishable key only. Used for signing up,
+// logging in and logging out. It keeps the session in cookies, so the server can read it.
+// Project data is read and written through /api routes.
+import { createBrowserClient } from "@supabase/ssr";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 
 export function createBrowserSupabaseClient() {
-  // These must be written out in full: Next.js inlines NEXT_PUBLIC_ variables at build time.
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !publishableKey) throw new Error("Supabase public environment variables are not set");
-  return createClient(url, publishableKey);
+  const env = getSupabaseEnv();
+  if (!env) throw new Error("Supabase public environment variables are not set");
+  return createBrowserClient(env.url, env.publishableKey);
 }

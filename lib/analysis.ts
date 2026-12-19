@@ -7,16 +7,16 @@ import { generateInsights, type GroundedInsight } from "@/lib/ai/grounded";
 import type { AnalysisObjective } from "@/lib/ai/prompts";
 import { ApiError } from "@/lib/api-response";
 import { recordConsent } from "@/lib/consent";
-import { CONSENT_VERSION } from "@/lib/constants";
+import { CONSENT_VERSION, UPLOAD_KINDS } from "@/lib/constants";
 import type { Owner } from "@/lib/ownership";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { AnalysisResult, AnalysisState, ProjectStatus, SourcedEvidence } from "@/lib/types";
 
 // Longer than the route's maxDuration, so a run this old has certainly stopped.
 const STALE_RUN_MS = 2 * 60 * 1000;
 
 async function finishRun(projectId: string, status: ProjectStatus): Promise<void> {
-  const { error } = await createAdminSupabaseClient()
+  const { error } = await createServerSupabaseClient()
     .from("projects")
     .update({ status, updated_at: new Date().toISOString() })
     .eq("id", projectId)
@@ -28,7 +28,7 @@ async function finishRun(projectId: string, status: ProjectStatus): Promise<void
 /** Marks the project as analysing. Returns false if it is already analysed or running. */
 async function claimRun(projectId: string): Promise<boolean> {
   const staleBefore = new Date(Date.now() - STALE_RUN_MS).toISOString();
-  const { data, error } = await createAdminSupabaseClient()
+  const { data, error } = await createServerSupabaseClient()
     .from("projects")
     .update({ status: "analysing", updated_at: new Date().toISOString() })
     .eq("id", projectId)
@@ -40,7 +40,7 @@ async function claimRun(projectId: string): Promise<boolean> {
 }
 
 async function storeInsights(projectId: string, insights: GroundedInsight[]): Promise<void> {
-  const supabase = createAdminSupabaseClient();
+  const supabase = createServerSupabaseClient();
   const { error: deleteError } = await supabase.from("insights").delete().eq("project_id", projectId);
   if (deleteError) throw deleteError;
 
@@ -77,7 +77,7 @@ async function storeInsights(projectId: string, insights: GroundedInsight[]): Pr
 }
 
 export async function getObjective(projectId: string): Promise<AnalysisObjective> {
-  const { data, error } = await createAdminSupabaseClient()
+  const { data, error } = await createServerSupabaseClient()
     .from("projects")
     .select("year, focus, goals")
     .eq("id", projectId)
@@ -101,6 +101,8 @@ export async function runAnalysis(owner: Owner, projectId: string): Promise<Anal
     const objective = await getObjective(projectId);
     const context = await prepareAnalysisContext(owner, projectId, {
       dateRange: { from: `${objective.year}-01-01`, to: `${objective.year}-12-31` },
+      // Career data has its own review, with stricter rules about what may be said.
+      kinds: UPLOAD_KINDS,
     });
     const result = await generateInsights(context, objective);
     if (result.status === "insufficient") {
@@ -118,7 +120,7 @@ export async function runAnalysis(owner: Owner, projectId: string): Promise<Anal
 }
 
 export async function getAnalysis(projectId: string): Promise<AnalysisState> {
-  const supabase = createAdminSupabaseClient();
+  const supabase = createServerSupabaseClient();
   const [project, insights, evidence, sources] = await Promise.all([
     supabase.from("projects").select("status").eq("id", projectId).single(),
     supabase

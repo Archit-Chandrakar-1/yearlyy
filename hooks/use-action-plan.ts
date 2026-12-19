@@ -21,7 +21,7 @@ export function useActionPlan(projectId: string) {
 
   const reload = useCallback(async () => {
     try {
-      const data = await apiRequest<ActionPlanState>(`${PATH}?projectId=${projectId}`, { projectId });
+      const data = await apiRequest<ActionPlanState>(`${PATH}?projectId=${projectId}`);
       setState({ status: "success", data });
     } catch (failure) {
       setState({ status: "error", error: toErrorDetails(failure) });
@@ -53,7 +53,6 @@ export function useActionPlan(projectId: string) {
     run("generating", async () => {
       const reply = await apiRequest<CreateReply>(PATH, {
         method: "POST",
-        projectId,
         body: { projectId, replaceExisting },
       });
       if (reply.status === "insufficient") setLimitation(reply.message);
@@ -64,7 +63,6 @@ export function useActionPlan(projectId: string) {
     run("saving", async () => {
       const data = await apiRequest<ActionPlanState>(PATH, {
         method: "PATCH",
-        projectId,
         body: { projectId, actionId, ...change },
       });
       setState({ status: "success", data });
@@ -72,7 +70,7 @@ export function useActionPlan(projectId: string) {
 
   const deletePlan = () =>
     run("saving", async () => {
-      await apiRequest(PATH, { method: "DELETE", projectId, body: { projectId } });
+      await apiRequest(PATH, { method: "DELETE", body: { projectId } });
       setState({ status: "success", data: { plan: null, isGenerating: false } });
     });
 

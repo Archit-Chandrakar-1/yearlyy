@@ -2,7 +2,7 @@
 // for the request, then parse the reply with the same schema before trusting it.
 import "server-only";
 import { z } from "zod";
-import { LEVELS } from "@/lib/constants";
+import { LEVELS, PLAN_HORIZONS } from "@/lib/constants";
 
 const evidenceIdsSchema = z.array(z.string()).describe('"ref" values of the records used');
 
@@ -78,6 +78,57 @@ export const actionPlanOutputSchema = z.object({
     .describe("At most three"),
   confidence: z.number().min(0).max(1),
   limitations: z.string().trim(),
+  insufficient_evidence: z.boolean(),
+});
+
+const careerConclusionSchema = z.object({
+  title: text,
+  confirmed_evidence: z.string().trim().describe("Facts from confirmed records only, or empty"),
+  interpretation: z.string().trim().describe("Worded as a possibility, or empty"),
+  missing_evidence: z.string().trim().describe("What is not shown yet, or empty"),
+  confidence: z.enum(LEVELS),
+  evidence_ids: evidenceIdsSchema,
+});
+
+export const careerOutputSchema = z.object({
+  headline: z.object({ text: z.string().trim(), evidence_ids: evidenceIdsSchema }),
+  strengths: z.array(careerConclusionSchema),
+  slowed: z.array(careerConclusionSchema),
+  root_causes: z.array(careerConclusionSchema),
+  gaps: z.array(z.object({ topic: text, why_it_matters: text, evidence_ids: evidenceIdsSchema })),
+  priorities: z.array(
+    z.object({
+      title: text,
+      reason: text,
+      first_step: text,
+      success_measure: text,
+      confidence: z.enum(LEVELS),
+      evidence_ids: evidenceIdsSchema,
+    }),
+  ),
+  plan: z.array(
+    z.object({
+      focus: text,
+      actions: z.array(z.object({ action: text, done_when: text, evidence_ids: evidenceIdsSchema })),
+    }),
+  ).describe("Four weeks, in order"),
+  limitations: z.string().trim(),
+  insufficient_evidence: z.boolean(),
+});
+
+export const careerPlanOutputSchema = z.object({
+  actions: z.array(
+    z.object({
+      priority: z.enum(PLAN_HORIZONS),
+      title: text.describe("Short, in sentence case, starting with a verb"),
+      why_it_matters: text.describe("Only what the cited records support"),
+      related_insight: text.describe('"ref" of one insight'),
+      evidence_ids: evidenceIdsSchema,
+      expected_outcome: text.describe("Worded as a possibility"),
+      completion_criteria: text.describe("Something the person can check"),
+      days_from_start: z.number().int(),
+    }),
+  ),
   insufficient_evidence: z.boolean(),
 });
 

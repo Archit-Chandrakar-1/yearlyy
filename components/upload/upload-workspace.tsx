@@ -34,6 +34,7 @@ function Workspace({ project, dataSources }: ProjectData) {
 
       {pending ? (
         <FilePreview
+          projectId={project.id}
           pending={pending}
           year={project.year}
           isSaving={busy === "saving"}

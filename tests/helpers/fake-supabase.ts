@@ -1,10 +1,19 @@
 // Responsibility: in-memory stand-in for the parts of the Supabase client the app uses. It
 // applies filters for real, so a missing project filter makes the isolation tests fail.
 type Row = Record<string, unknown>;
+/** The logged-in user in tests. */
+export const USER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+export const OTHER_USER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+export const USER_EMAIL = "me@example.com";
+
+const createFakeAuth = (userId: string | null) => ({
+  getClaims: async () => ({ data: userId ? { claims: { sub: userId, email: USER_EMAIL } } : null, error: null }),
+});
+
 type Reply = { data: Row[] | null; error: { code: string } | null };
 
 /** Tables that allow one row per project, as in the migrations. */
-const ONE_PER_PROJECT = ["action_plans"];
+const ONE_PER_PROJECT = ["action_plans", "career_reviews"];
 
 /** Reads a column, or a value inside a JSON column written as `column->>key`. */
 function read(row: Row, path: string): unknown {
@@ -12,8 +21,12 @@ function read(row: Row, path: string): unknown {
   return key ? String((row[column] as Row)[key]) : row[column];
 }
 
-export function createFakeSupabase(tables: Record<string, Row[]>) {
+/** Row level security is left out on purpose: the app's own filters have to hold without it. */
+export function createFakeSupabase(tables: Record<string, Row[]>, userId: string | null = USER_ID) {
+  // Everyone has confirmed their age, unless a test says otherwise.
+  tables.age_confirmations ??= [USER_ID, OTHER_USER_ID].map((id) => ({ user_id: id, age_confirmed: true }));
   return {
+    auth: createFakeAuth(userId),
     from(table: string) {
       const rowsOf = () => (tables[table] ??= []);
       const filters: Array<(row: Row) => boolean> = [];
@@ -65,6 +78,13 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
           };
           return query;
         },
+        upsert(input: Row) {
+          change = () => {
+            tables[table] = [...rowsOf().filter(({ user_id }) => user_id !== input.user_id), input];
+            return [input];
+          };
+          return query;
+        },
         update(values: Row) {
           change = (matching) => matching.map((row) => Object.assign(row, values));
           return query;
@@ -83,7 +103,9 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
         lte: (name: string, value: string) => where((row) => String(row[name]) <= value),
         or: (text: string) => where((row) => text.split(",").some((condition) => compare(row, condition))),
         order(name: string, { ascending = true } = {}) {
-          sorts.push((a, b) => String(a[name]).localeCompare(String(b[name])) * (ascending ? 1 : -1));
+          sorts.push(
+            (a, b) => String(a[name]).localeCompare(String(b[name]), "en", { numeric: true }) * (ascending ? 1 : -1),
+          );
           return query;
         },
         limit(count: number) {
@@ -102,4 +124,17 @@ export function createFakeSupabase(tables: Record<string, Row[]>) {
       return query;
     },
   };
+}
+
+/** A client whose every request fails, as when the database cannot be reached. */
+export function createFailingSupabase() {
+  const reply = {
+    data: null,
+    error: { message: "TypeError: fetch failed at db.internal-host", code: "", details: "secret detail", hint: "" },
+  };
+  const query: unknown = new Proxy(() => query, {
+    get: (_target, name) => (name === "then" ? (resolve: (value: typeof reply) => unknown) => resolve(reply) : query),
+    apply: () => query,
+  });
+  return { auth: createFakeAuth(USER_ID), from: () => query };
 }

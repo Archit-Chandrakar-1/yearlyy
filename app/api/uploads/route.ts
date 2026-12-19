@@ -7,7 +7,7 @@ import { uploadSchema } from "@/lib/validators/upload";
 
 // Success: 201 { dataSource: DataSource }
 export const POST = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const input = parseInput(uploadSchema, await readFormData(request));
   await assertProjectOwner(owner, input.projectId);
   return NextResponse.json({ dataSource: await saveUpload(input) }, { status: 201 });

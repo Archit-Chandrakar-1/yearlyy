@@ -1,14 +1,18 @@
 // Responsibility: runs each AI task end to end: sufficiency check, prompt, model call, schema
 // validation and evidence validation. Route handlers should call these, never Gemini directly.
 import "server-only";
+import { getBasis, limitConfidence } from "@/lib/ai/career-basis";
+import type { CareerContext } from "@/lib/ai/career-review";
 import type { ActionPlanContext, AiContext, ContextResult } from "@/lib/ai/context-builder";
 import { resolveEvidenceIds } from "@/lib/ai/evidence-validator";
+import { hasInventedDetails } from "@/lib/ai/fact-check";
 import { generateStructured } from "@/lib/ai/gemini";
 import {
   buildActionPlanPrompt,
   buildAnalysisPrompt,
   buildChatPrompt,
   type AnalysisObjective,
+  type PriorExchange,
 } from "@/lib/ai/prompts";
 import {
   actionPlanOutputSchema,
@@ -16,9 +20,10 @@ import {
   chatOutputSchema,
   type AnalysisOutput,
 } from "@/lib/ai/schemas";
-import { isUnsafeAdvice } from "@/lib/ai/safety";
-import { LEVELS, MAX_ACTION_LENGTH, MAX_QUESTION_LENGTH, MAX_SCHEDULE_LENGTH } from "@/lib/constants";
-import type { ActionPlan, ChatAnswer, EvidenceReference, Insight, InsightType } from "@/lib/types";
+import { isPublicSafe, isUnsafeAdvice } from "@/lib/ai/safety";
+import { LEVEL_CONFIDENCE, LEVELS, MAX_ACTION_LENGTH, MAX_QUESTION_LENGTH, MAX_SCHEDULE_LENGTH } from "@/lib/constants";
+import type { StoredEvidence } from "@/lib/evidence-sources";
+import type { ActionPlan, ChatAnswer, Insight, InsightType } from "@/lib/types";
 
 export type Grounded<Data> = { status: "ok"; data: Data } | { status: "insufficient"; message: string };
 
@@ -94,50 +99,94 @@ export interface GroundedAnswer extends Omit<ChatAnswer, "evidence" | "isInsuffi
 }
 
 /** Evidence as the AI saw it: the title and quote are the redacted versions. */
-export type ContextEvidence = Pick<EvidenceReference, "recordId" | "quote"> & { title: string };
+export type ContextEvidence = StoredEvidence;
 
 const MAX_STATEMENTS = 5;
 const MAX_ANSWER_EVIDENCE = 10;
 const MAX_FOLLOW_UPS = 3;
+// Enough for five short statements, and it keeps a runaway reply from costing time or tokens.
+const MAX_ANSWER_TOKENS = 2048;
 
-function describeEvidence(ids: string[], context: AiContext): ContextEvidence[] {
-  const fieldsById = new Map(context.items.map(({ ref, fields }) => [context.idByRef.get(ref), fields]));
+/** Extra details that only career contexts carry. */
+type QuestionContext = AiContext & Partial<Pick<CareerContext, "sourceByRef">>;
+
+function describeEvidence(ids: string[], context: QuestionContext): ContextEvidence[] {
+  const refById = new Map([...context.idByRef].map(([ref, id]) => [id, ref]));
+  const fieldsByRef = new Map(context.items.map(({ ref, fields }) => [ref, fields]));
   return resolveEvidenceIds(ids, context).map(({ recordId, quote }) => {
-    const { title, amount, currency } = fieldsById.get(recordId) ?? {};
+    const ref = refById.get(recordId) ?? "";
+    const { title, observation, amount, currency } = fieldsByRef.get(ref) ?? {};
     const price = amount === undefined ? "" : ` (${[currency, amount].filter(Boolean).join(" ")})`;
-    return { recordId, title: String(title ?? "Entry"), quote: `${quote}${price}` };
+    const source = context.sourceByRef?.get(ref);
+    return { recordId, title: String(title ?? observation ?? "Entry"), quote: `${quote}${price}`, ...(source && { sourceId: source.sourceId, status: source.status }) };
   });
 }
 
-/** Removes any statement that cites nothing it was given, then answers only with what is left. */
-export async function answerQuestion(question: string, prepared: ContextResult): Promise<Grounded<GroundedAnswer>> {
+/** A career answer can be no more certain than its least supported statement. */
+function limitAnswerConfidence(confidence: number, citations: string[][], { sourceByRef }: QuestionContext): number {
+  if (!sourceByRef) return confidence;
+  const limits = citations.map((ids) => {
+    const sources = ids.flatMap((id) => sourceByRef.get(id) ?? []);
+    return LEVEL_CONFIDENCE[limitConfidence("high", getBasis(sources))];
+  });
+  return Math.min(confidence, ...limits);
+}
+
+/**
+ * Removes any statement that cites nothing it was given, adds a name or number its sources do not
+ * contain, or is not safe to show. The answer is then built only from what is left.
+ */
+export async function answerQuestion(
+  question: string,
+  prepared: ContextResult<QuestionContext>,
+  prior: PriorExchange[] = [],
+): Promise<Grounded<GroundedAnswer>> {
   if (prepared.status === "insufficient") return prepared;
   const { context } = prepared;
-  const output = await generateStructured(buildChatPrompt(question, context), chatOutputSchema);
+  const output = await generateStructured(
+    buildChatPrompt(question, context, prior),
+    chatOutputSchema,
+    MAX_ANSWER_TOKENS,
+  );
+
+  const textOf = (ids: string[]) =>
+    JSON.stringify([context.items.filter(({ ref }) => ids.includes(ref)).map(({ fields }) => fields), context.totals]);
+  const allText = textOf([...context.idByRef.keys()]);
+  const isSound = (text: string, sourceText: string) =>
+    isPublicSafe(text) && !hasInventedDetails(text, { text: sourceText, question });
 
   const statements = output.answer.slice(0, MAX_STATEMENTS);
-  const supported = statements.filter(({ evidence_ids: ids }) => ids.some((id) => context.idByRef.has(id)));
+  const supported = statements.filter(({ statement, evidence_ids: ids }) => {
+    const known = ids.filter((id) => context.idByRef.has(id));
+    return known.length > 0 && isSound(statement, textOf(known));
+  });
+  const limitations = isSound(output.limitations, allText) ? output.limitations : "";
   if (output.insufficient_evidence || !supported.length) {
     return insufficient(
-      ["Insufficient evidence: your uploaded data doesn’t answer this question.", output.limitations]
+      ["Insufficient evidence: your uploaded data doesn’t answer this question.", limitations]
         .filter(Boolean)
         .join(" "),
     );
   }
 
-  const isComplete = supported.length === statements.length;
-  const ids = [...supported.flatMap((statement) => statement.evidence_ids), ...output.evidence_ids];
+  // The summary and interpretation can repeat a statement that was just removed.
+  const keep = (text: string) =>
+    (supported.length === statements.length && isSound(text, allText) && text) || null;
+  const ids = [...new Set(supported.flatMap((statement) => statement.evidence_ids))];
   return {
     status: "ok",
     data: {
       text: supported.map(({ statement }) => statement).join("\n\n"),
-      // Both can repeat a statement that was just removed.
-      shortSummary: (isComplete && output.short_summary) || null,
-      interpretation: (isComplete && output.interpretation) || null,
-      limitations: output.limitations || null,
-      confidence: output.confidence,
+      shortSummary: keep(output.short_summary),
+      interpretation: keep(output.interpretation),
+      limitations: limitations || null,
+      confidence: limitAnswerConfidence(
+        output.confidence,
+        supported.map((statement) => statement.evidence_ids),
+        context,
+      ),
       followUpQuestions: output.suggested_follow_up_questions
-        .filter((followUp) => followUp && followUp.length <= MAX_QUESTION_LENGTH)
+        .filter((followUp) => followUp && followUp.length <= MAX_QUESTION_LENGTH && isPublicSafe(followUp))
         .slice(0, MAX_FOLLOW_UPS),
       evidence: describeEvidence(ids, context).slice(0, MAX_ANSWER_EVIDENCE),
     },

@@ -7,7 +7,8 @@ type Context = { params: Promise<{ shareId: string }> };
 
 export const maxDuration = 60;
 
-// Public. Success: 200 { review: SharedReview }. Unpublished reviews must return 404.
+// Meant to be public, but the middleware requires a login on every API route. Allow this one there
+// once it is built. Success: 200 { review: SharedReview }. Unpublished reviews must return 404.
 export const GET = withApiErrors(async (_request, { params }: Context) => {
   parseInput(shareParamsSchema, await params);
   throw notImplemented("Shared review", 200);
@@ -15,7 +16,7 @@ export const GET = withApiErrors(async (_request, { params }: Context) => {
 
 // Owner only. Success: 200 { shareId: string, isPublished: boolean }
 export const PATCH = withApiErrors(async (request, { params }: Context) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   parseInput(shareParamsSchema, await params);
   const { projectId } = parseInput(updateShareSchema, await readJson(request));
   await assertProjectOwner(owner, projectId);

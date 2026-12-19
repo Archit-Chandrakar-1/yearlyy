@@ -1,5 +1,5 @@
 // Responsibility: the only place that decides what data each AI task may receive. Anything not
-// listed here, including the `metadata` column, never reaches the AI provider.
+// listed here never reaches the AI provider.
 import "server-only";
 import type { NormalizedRecord } from "@/lib/types";
 
@@ -65,6 +65,18 @@ export const ACTION_PLAN_POLICY = {
   maxRecords: 60,
   maxCharacters: 25_000,
 } as const;
+
+/**
+ * The career review sees only the fields chosen in lib/ai/career-review.ts: what was observed, the
+ * evidence for it and its status. File names, dates, record IDs and notes stay on the server.
+ */
+export const CAREER_POLICY = { maxRecords: 120, maxCharacters: 60_000 } as const;
+/** A question about career data gets only its best-matching records. */
+export const CAREER_CHAT_POLICY = { maxRecords: 12, maxCharacters: 12_000 } as const;
+
+/** Earlier exchanges sent with a question, so that a follow-up such as "why?" makes sense. */
+export const MAX_PRIOR_EXCHANGES = 2;
+export const MAX_PRIOR_CHARACTERS = 300;
 
 export const MAX_FIELD_CHARACTERS = 500;
 /** Upper bound on rows read from the database for one request. */

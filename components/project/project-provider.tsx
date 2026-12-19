@@ -23,7 +23,7 @@ export function ProjectProvider({ projectId, children }: { projectId: string; ch
 
   const reload = useCallback(async () => {
     try {
-      const data = await apiRequest<ProjectData>(`/api/projects/${projectId}`, { projectId });
+      const data = await apiRequest<ProjectData>(`/api/projects/${projectId}`);
       setState({ status: "success", data });
     } catch (error) {
       setState({ status: "error", error: toErrorDetails(error) });

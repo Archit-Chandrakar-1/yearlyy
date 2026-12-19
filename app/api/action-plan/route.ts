@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 // Success: 200 ActionPlanState
 export const GET = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const { projectId } = parseInput(actionPlanProjectSchema, Object.fromEntries(request.nextUrl.searchParams));
   await assertProjectOwner(owner, projectId);
   return NextResponse.json(await getActionPlan(projectId));
@@ -17,7 +17,7 @@ export const GET = withApiErrors(async (request) => {
 
 // Success: 200 CreatePlanResult
 export const POST = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const { projectId, replaceExisting } = parseInput(createActionPlanSchema, await readJson(request));
   await assertProjectOwner(owner, projectId);
   return NextResponse.json(await createActionPlan(owner, projectId, replaceExisting));
@@ -25,7 +25,7 @@ export const POST = withApiErrors(async (request) => {
 
 // Success: 200 ActionPlanState
 export const PATCH = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const input = parseInput(updateActionPlanSchema, await readJson(request));
   await assertProjectOwner(owner, input.projectId);
   return NextResponse.json(await updateActionPlan(input));
@@ -33,7 +33,7 @@ export const PATCH = withApiErrors(async (request) => {
 
 // Deletes the whole plan. To remove one action, use PATCH. Success: 200 { plan: null }
 export const DELETE = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const { projectId } = parseInput(actionPlanProjectSchema, await readJson(request));
   await assertProjectOwner(owner, projectId);
   await deleteActionPlan(projectId);

@@ -1,9 +1,11 @@
 -- Responsibility: optional sample data for local development. Do not run in production.
--- The owner hash is a dummy that matches no known token, so this project cannot be opened
--- through the API. Replace it with the SHA-256 hex digest of your own token to use it.
+-- Sign up in the app first: the sample project is given to the oldest account.
 
-insert into public.projects (id, title, year, focus, owner_token_hash)
-values ('11111111-1111-4111-8111-111111111111', 'Sample year', 2025, 'both', repeat('0', 64));
+insert into public.projects (id, title, year, focus, user_id)
+values (
+  '11111111-1111-4111-8111-111111111111', 'Sample year', 2025, 'both',
+  (select id from auth.users order by created_at limit 1)
+);
 
 insert into public.shared_reviews (project_id)
 values ('11111111-1111-4111-8111-111111111111');

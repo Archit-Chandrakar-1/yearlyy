@@ -19,7 +19,7 @@ export function checkUploadFile(file: Pick<File, "name" | "size">): FileCheck {
     return {
       ok: false,
       code: "UNSUPPORTED_FILE_TYPE",
-      message: "Only CSV, JSON and TXT files are supported",
+      message: "Only CSV, JSON and TXT files are supported. Save a spreadsheet as CSV first.",
     };
   }
   if (file.size === 0) {

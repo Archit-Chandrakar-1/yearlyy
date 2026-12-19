@@ -45,7 +45,7 @@ function toAiError(error: unknown, timedOut: boolean): ApiError {
   return new ApiError("AI_ERROR", "The AI service could not complete this request");
 }
 
-async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string | undefined> {
+async function requestJson(prompt: AiPrompt, schema: z.ZodType, maxOutputTokens: number): Promise<string | undefined> {
   const { apiKey, model } = getSettings();
   const client = new GoogleGenAI({ apiKey });
   // One limit for all attempts together.
@@ -58,7 +58,7 @@ async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string 
         systemInstruction: prompt.system,
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(schema),
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens,
         abortSignal: signal,
       },
     });
@@ -79,11 +79,12 @@ async function requestJson(prompt: AiPrompt, schema: z.ZodType): Promise<string 
 export async function generateStructured<Schema extends z.ZodType>(
   prompt: AiPrompt,
   schema: Schema,
+  maxOutputTokens = MAX_OUTPUT_TOKENS,
 ): Promise<z.infer<Schema>> {
   return measure(
     "ai.generate",
     async () => {
-      const text = await requestJson(prompt, schema);
+      const text = await requestJson(prompt, schema, maxOutputTokens);
       let json: unknown;
       try {
         json = JSON.parse(text ?? "");

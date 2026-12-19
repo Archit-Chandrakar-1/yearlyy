@@ -119,3 +119,49 @@ export const makePlanReply = (overrides: object = {}) => ({
   insufficient_evidence: false,
   ...overrides,
 });
+
+export const makeCareerItem = (overrides: object = {}) => ({
+  title: "Owns launches",
+  confirmed_evidence: "You shipped the booking app to 4,000 customers.",
+  interpretation: "This may show readiness for wider scope.",
+  missing_evidence: "",
+  confidence: "high",
+  evidence_ids: ["r1"],
+  ...overrides,
+});
+
+export const makeCareerPriority = (overrides: object = {}) => ({
+  title: "Measure every launch",
+  reason: "Outcomes are hard to see.",
+  first_step: "Agree one metric at kickoff.",
+  success_measure: "Every launch has a baseline.",
+  confidence: "high",
+  evidence_ids: ["r5"],
+  ...overrides,
+});
+
+/** A complete, valid Gemini career reply for demo/career.csv. */
+export const makeCareerReply = (overrides: object = {}) => ({
+  headline: { text: "A year of steady launches.", evidence_ids: ["r1"] },
+  strengths: [makeCareerItem()],
+  slowed: [makeCareerItem({ title: "Attention was split", confirmed_evidence: "Five topics were started.", evidence_ids: ["r8"] })],
+  root_causes: [],
+  gaps: [{ topic: "Strategy", why_it_matters: "Scope is harder to see.", evidence_ids: ["r6"] }],
+  priorities: [makeCareerPriority()],
+  plan: [{ focus: "Set a baseline", actions: [{ action: "Pick one metric", done_when: "It is written down", evidence_ids: ["r5"] }] }],
+  limitations: "",
+  insufficient_evidence: false,
+  ...overrides,
+});
+
+export const makeCareerAction = (overrides: object = {}) => ({
+  priority: "immediate",
+  title: "Write down one launch metric",
+  why_it_matters: "Only two of ten launches had a follow-up metric.",
+  related_insight: "i2",
+  evidence_ids: ["r2"],
+  expected_outcome: "Your impact may be easier to show.",
+  completion_criteria: "One metric is written down.",
+  days_from_start: 5,
+  ...overrides,
+});

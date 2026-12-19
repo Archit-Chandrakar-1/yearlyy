@@ -1,12 +1,12 @@
 // Responsibility: shared shell for a private project's pages: sidebar, header and a content
-// area that scrolls on its own. It renders no private data: the owner token lives in the
-// browser, so pages load data through the API.
+// area that scrolls on its own. It renders no project data: pages load that through the API.
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ProjectContent } from "@/components/layout/project-content";
 import { ProjectHeader } from "@/components/layout/project-header";
 import { ProjectSidebar } from "@/components/layout/project-sidebar";
 import { ProjectProvider } from "@/components/project/project-provider";
+import { requirePageOwner } from "@/lib/ownership";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -18,6 +18,7 @@ export default async function ProjectLayout({
   params: Promise<{ projectId: string }>;
 }) {
   const { projectId } = await params;
+  const owner = await requirePageOwner();
   return (
     <div className="flex h-dvh overflow-clip">
       <a
@@ -27,9 +28,9 @@ export default async function ProjectLayout({
         Skip to content
       </a>
       <ProjectProvider projectId={projectId}>
-        <ProjectSidebar projectId={projectId} />
+        <ProjectSidebar projectId={projectId} email={owner.email} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <ProjectHeader projectId={projectId} />
+          <ProjectHeader projectId={projectId} email={owner.email} />
           <ProjectContent>{children}</ProjectContent>
         </div>
       </ProjectProvider>

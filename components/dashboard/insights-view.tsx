@@ -14,6 +14,7 @@ import { LoadingBlock } from "@/components/ui/loading-block";
 import { useAnalysis } from "@/hooks/use-analysis";
 import { INSIGHT_TYPES } from "@/lib/constants";
 import type { SourcedInsight } from "@/lib/types";
+import { hasGeneralData } from "@/lib/utils";
 
 function Insights({ project, dataSources }: ProjectData) {
   const { state, reload } = useAnalysis(project.id);
@@ -38,7 +39,7 @@ function Insights({ project, dataSources }: ProjectData) {
     );
   }
   if (insights.length === 0) {
-    return dataSources.length === 0 ? (
+    return !hasGeneralData(dataSources) ? (
       <EmptyState
         title="No insights yet"
         message="Upload some of your year first, then yearlyy can look for patterns."

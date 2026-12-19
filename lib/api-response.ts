@@ -8,6 +8,7 @@ import type { ApiErrorBody, ApiErrorCode } from "@/lib/types";
 const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHORIZED: 401,
+  AGE_NOT_CONFIRMED: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
   FILE_TOO_LARGE: 413,
@@ -16,6 +17,7 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   INTERNAL_ERROR: 500,
   NOT_IMPLEMENTED: 501,
   AI_ERROR: 502,
+  DATABASE_ERROR: 503,
   SERVICE_UNAVAILABLE: 503,
   AI_TIMEOUT: 504,
 };
@@ -55,7 +57,7 @@ function logUnexpectedError(error: unknown): void {
 
 /** Route name for logs, with IDs and any other caller-supplied segment masked. */
 function getOperationName(request: NextRequest): string {
-  const known = /^(|api|projects|uploads|preview|analysis|chat|action-plan|share)$/;
+  const known = /^(|api|projects|uploads|preview|analysis|chat|action-plan|share|career|dataset|plan|age-confirmation)$/;
   const path = request.nextUrl.pathname
     .split("/")
     .map((segment) => (known.test(segment) ? segment : ":id"))
@@ -66,11 +68,18 @@ function getOperationName(request: NextRequest): string {
 /** Codes for a missing table, column or allowed value: a migration has not been run. */
 const MISSING_MIGRATION_CODES = ["PGRST204", "PGRST205", "42P01", "42703"];
 
+/** Supabase reports failures, including lost connections, as an object with these fields. */
+const isDatabaseError = (error: unknown) =>
+  typeof error === "object" && error !== null && "code" in error && "details" in error && "hint" in error;
+
 function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   logUnexpectedError(error);
   if (MISSING_MIGRATION_CODES.includes((error as { code?: string } | null)?.code ?? "")) {
     return new ApiError("SERVICE_UNAVAILABLE", "The database needs an update before this can work");
+  }
+  if (isDatabaseError(error)) {
+    return new ApiError("DATABASE_ERROR", "Your saved data couldn’t be reached just now. Try again in a moment.");
   }
   return new ApiError("INTERNAL_ERROR", "Something went wrong");
 }

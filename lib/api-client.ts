@@ -1,15 +1,7 @@
-// Responsibility: browser-side API requests, and the only place that stores owner tokens.
-// Replace the token helpers with the Supabase session once authentication is added.
-import { OWNER_TOKEN_HEADER } from "@/lib/constants";
+// Responsibility: browser-side API requests. The browser sends the session cookie by itself.
 import type { ApiErrorBody } from "@/lib/types";
 
 type ApiErrorDetails = ApiErrorBody["error"];
-
-const tokenKey = (projectId: string) => `yearlyy:owner-token:${projectId}`;
-
-export function saveOwnerToken(projectId: string, token: string): void {
-  localStorage.setItem(tokenKey(projectId), token);
-}
 
 const UNREADABLE: ApiErrorDetails = {
   code: "INTERNAL_ERROR",
@@ -28,24 +20,22 @@ export function toErrorDetails(error: unknown): ApiErrorDetails {
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
-  /** Sends this project's owner token. Leave out only when creating a project. */
-  projectId?: string;
   /** FormData is sent as it is; anything else as JSON. */
   body?: FormData | object;
 }
 
-/** Returns the parsed reply, or throws ApiRequestError. */
+/** Returns the parsed reply, or throws ApiRequestError. Opens the login or age page if that is needed first. */
 export async function apiRequest<Result>(path: string, options: RequestOptions = {}): Promise<Result> {
-  const { method = "GET", projectId, body } = options;
+  const { method = "GET", body } = options;
   const headers = new Headers();
-  const token = projectId && localStorage.getItem(tokenKey(projectId));
-  if (token) headers.set(OWNER_TOKEN_HEADER, token);
   const isForm = body instanceof FormData;
   if (body && !isForm) headers.set("content-type", "application/json");
 
   const response = await fetch(path, { method, headers, body: isForm ? body : body && JSON.stringify(body) });
+  if (response.status === 401) window.location.replace("/login");
   // A platform error page, such as a timeout, is not JSON.
   const reply = await response.json().catch(() => null);
+  if (reply?.error?.code === "AGE_NOT_CONFIRMED") window.location.replace("/confirm-age");
   if (!response.ok || reply === null) throw new ApiRequestError(reply?.error ?? UNREADABLE);
   return reply as Result;
 }

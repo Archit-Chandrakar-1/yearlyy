@@ -1,7 +1,7 @@
 "use client";
 // Responsibility: panel listing the source entries and quotes behind an insight or answer.
 import { Modal } from "@/components/ui/modal";
-import { formatDate } from "@/lib/labels";
+import { EVIDENCE_STATUS_LABELS, formatDate } from "@/lib/labels";
 import type { SourcedEvidence } from "@/lib/types";
 
 interface EvidenceDrawerProps {
@@ -21,8 +21,9 @@ export function EvidenceDrawer({ title, evidence, onClose }: EvidenceDrawerProps
             <blockquote className="mt-3 break-words border-l-4 border-primary pl-4">{quote}</blockquote>
             {reason && <p className="mt-3">{reason}</p>}
             <p className="mt-3 break-words text-sm text-dark/75">
-              {record.occurredOn ? formatDate(record.occurredOn) : "No date"}, {record.fileName}, entry{" "}
-              {record.sourceRow}
+              {record.sourceId
+                ? `Record ${record.sourceId}${record.status ? `, ${EVIDENCE_STATUS_LABELS[record.status].toLowerCase()}` : ""}`
+                : `${record.occurredOn ? formatDate(record.occurredOn) : "No date"}, ${record.fileName}, entry ${record.sourceRow}`}
             </p>
           </li>
         ))}

@@ -42,7 +42,7 @@ export function useUpload(projectId: string) {
     const check = checkUploadFile(file);
     if (!check.ok) return setError(check.message);
     const result = await run("previewing", () =>
-      apiRequest<UploadPreview>("/api/uploads/preview", { method: "POST", projectId, body: createForm(file, kind) }),
+      apiRequest<UploadPreview>("/api/uploads/preview", { method: "POST", body: createForm(file, kind) }),
     );
     if (result) setPending({ file, kind, preview: result });
   }
@@ -52,7 +52,7 @@ export function useUpload(projectId: string) {
     const form = createForm(pending.file, pending.kind);
     form.set("excludedColumns", JSON.stringify(excludedColumns));
     const result = await run("saving", () =>
-      apiRequest<{ dataSource: DataSource }>("/api/uploads", { method: "POST", projectId, body: form }),
+      apiRequest<{ dataSource: DataSource }>("/api/uploads", { method: "POST", body: form }),
     );
     if (result) setPending(null);
     return result?.dataSource ?? null;

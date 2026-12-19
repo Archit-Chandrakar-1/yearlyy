@@ -4,6 +4,7 @@
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { AccountMenu } from "@/components/auth/account-menu";
 import { Logo } from "@/components/layout/logo";
 import { ProjectNavLinks } from "@/components/layout/project-nav-links";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ import styles from "./mobile-navigation.module.css";
 const iconButton =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors duration-base ease-smooth hover:bg-dark/5";
 
-export function MobileNavigation({ projectId }: { projectId: string }) {
+export function MobileNavigation({ projectId, email }: { projectId: string; email: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const close = () => dialogRef.current?.close();
 
@@ -50,7 +51,7 @@ export function MobileNavigation({ projectId }: { projectId: string }) {
       >
         <div className="flex h-full flex-col overflow-y-auto px-4 pb-6">
           <div className="flex h-20 shrink-0 items-center justify-between">
-            <Link href="/" onClick={close} className="px-3.5">
+            <Link href="/dashboard" onClick={close} className="px-3.5">
               <Logo className="h-9 w-auto" />
             </Link>
             <button type="button" aria-label="Close navigation" onClick={close} className={iconButton}>
@@ -60,6 +61,7 @@ export function MobileNavigation({ projectId }: { projectId: string }) {
           <div className="py-4">
             <ProjectNavLinks projectId={projectId} onNavigate={close} />
           </div>
+          <AccountMenu email={email} className="mt-auto shrink-0 flex-col items-stretch border-t border-subtle pt-4" />
         </div>
       </dialog>
     </div>

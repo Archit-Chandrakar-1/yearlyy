@@ -9,7 +9,7 @@ export function useAnalysis(projectId: string) {
 
   const reload = useCallback(async () => {
     try {
-      const data = await apiRequest<AnalysisState>(`/api/analysis/${projectId}`, { projectId });
+      const data = await apiRequest<AnalysisState>(`/api/analysis/${projectId}`);
       setState({ status: "success", data });
     } catch (error) {
       setState({ status: "error", error: toErrorDetails(error) });

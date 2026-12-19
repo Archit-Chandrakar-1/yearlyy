@@ -16,3 +16,11 @@ export function getStarterQuestions(kinds: DataSourceKind[]): string[] {
     ...(hasActivity ? ["What were my most difficult periods?", "What should I improve next year?"] : []),
   ];
 }
+
+export const CAREER_STARTER_QUESTIONS = [
+  "What were my strongest achievements?",
+  "Where did my career progress slow down?",
+  "Why was I not able to demonstrate senior-level product readiness?",
+  "Which skills should I prioritise?",
+  "What should I do during the next 30 days?",
+];

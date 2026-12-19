@@ -17,8 +17,8 @@ export function ProjectGate({ children }: { children: (data: ProjectData) => Rea
     return (
       <EmptyState
         title="This project can’t be opened here"
-        message="Projects open only in the browser that created them. It may also have been deleted."
-        action={{ href: "/project/new", label: "Start a new review" }}
+        message="It may have been deleted, or it belongs to a different account."
+        action={{ href: "/dashboard", label: "See your reviews" }}
       />
     );
   }

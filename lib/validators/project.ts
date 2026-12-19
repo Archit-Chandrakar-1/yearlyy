@@ -2,14 +2,26 @@
 // Safe to import from client components for form validation.
 import { z } from "zod";
 import {
+  CAREER_CONSENT_VERSION,
   CHAT_CONSENT_VERSION,
+  CHAT_SCOPES,
   CONSENT_VERSION,
   LEVELS,
   MAX_ACTION_LENGTH,
   MAX_QUESTION_LENGTH,
   MAX_SCHEDULE_LENGTH,
+  PLAN_HORIZONS,
+  PRIVACY_NOTICE_VERSION,
   PROJECT_FOCUSES,
+  TERMS_VERSION,
 } from "@/lib/constants";
+
+// POST /api/age-confirmation. Anything except a clear yes to the current documents is refused.
+export const ageConfirmationSchema = z.object({
+  ageConfirmed: z.literal(true, { message: "Confirm that you are 18 or older" }),
+  privacyNoticeVersion: z.literal(PRIVACY_NOTICE_VERSION),
+  termsVersion: z.literal(TERMS_VERSION),
+});
 
 // POST /api/projects
 export const createProjectSchema = z.object({
@@ -33,9 +45,15 @@ export const runAnalysisSchema = z.object({
 export const chatRequestSchema = z.object({
   projectId: z.uuid(),
   question: z.string().trim().min(3, "Ask a full question").max(MAX_QUESTION_LENGTH),
+  scope: z.enum(CHAT_SCOPES).default("year"),
+  /** Leave out to start a new conversation. */
+  conversationId: z.uuid().optional(),
   // Needed only until consent has been recorded for the project.
   consentVersion: z.literal(CHAT_CONSENT_VERSION).optional(),
 });
+
+// GET /api/chat/[projectId]
+export const chatHistorySchema = projectParamsSchema.extend({ scope: z.enum(CHAT_SCOPES).default("year") });
 
 // POST /api/action-plan
 export const createActionPlanSchema = z.object({
@@ -61,6 +79,45 @@ export const updateActionPlanSchema = z.discriminatedUnion("operation", [
   z.object({ ...actionTarget, operation: z.literal("remove") }),
 ]);
 
+// GET /api/career
+export const careerProjectSchema = z.object({ projectId: z.uuid() });
+
+// POST /api/career
+export const runCareerReviewSchema = z.object({
+  projectId: z.uuid(),
+  // Needed only until consent has been recorded for the project.
+  consentVersion: z.literal(CAREER_CONSENT_VERSION).optional(),
+  /** Makes a new review even though the data has not changed. */
+  regenerate: z.boolean().default(false),
+});
+
+// GET /api/career/plan
+export const careerPlanProjectSchema = z.object({ projectId: z.uuid() });
+
+// POST /api/career/plan
+export const createCareerPlanSchema = z.object({
+  projectId: z.uuid(),
+  /** Regenerates only this action. Leave out to fill the whole plan. */
+  actionId: z.uuid().optional(),
+  consentVersion: z.literal(CAREER_CONSENT_VERSION).optional(),
+});
+
+// PATCH /api/career/plan
+const planText = (max: number) => z.string().trim().min(3, "Enter a few words").max(max);
+export const updateCareerPlanSchema = z.discriminatedUnion("operation", [
+  z.object({
+    ...actionTarget,
+    operation: z.literal("edit"),
+    title: planText(120).optional(),
+    expectedOutcome: planText(MAX_ACTION_LENGTH).optional(),
+    completionCriteria: planText(MAX_ACTION_LENGTH).optional(),
+    priority: z.enum(PLAN_HORIZONS).optional(),
+    targetDate: z.iso.date("Enter a valid date").optional(),
+  }),
+  z.object({ ...actionTarget, operation: z.literal("complete"), isComplete: z.boolean() }),
+  z.object({ ...actionTarget, operation: z.literal("remove") }),
+]);
+
 // Route params for /api/share/[shareId]
 export const shareParamsSchema = z.object({ shareId: z.uuid() });
 
@@ -72,5 +129,6 @@ export const updateShareSchema = z.object({
 
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateActionPlanInput = z.infer<typeof updateActionPlanSchema>;
+export type UpdateCareerPlanInput = z.infer<typeof updateCareerPlanSchema>;
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
 export type UpdateShareInput = z.infer<typeof updateShareSchema>;

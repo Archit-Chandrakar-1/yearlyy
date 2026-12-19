@@ -9,7 +9,7 @@ import {
   RECORD_POLICIES,
   type RecordPurpose,
 } from "@/lib/ai/context-policy";
-import type { DateRange, QuestionScope } from "@/lib/ai/question-scope";
+import { countWordMatches, toStems, type DateRange, type QuestionScope } from "@/lib/ai/question-scope";
 import { findNames, redactIdentifiers } from "@/lib/ai/redact";
 import type { DataSourceKind, Insight, NormalizedRecord } from "@/lib/types";
 
@@ -47,7 +47,7 @@ export type ContextResult<Context = AiContext> =
   | { status: "ready"; context: Context }
   | { status: "insufficient"; message: string };
 
-function cleanValue(value: unknown, names: string[]): string | number | null {
+export function cleanValue(value: unknown, names: string[]): string | number | null {
   if (typeof value === "number") return value;
   if (typeof value !== "string" || !value.trim()) return null;
   // Redaction patterns slow down sharply on very long text, so bound the input first, at a word
@@ -102,18 +102,13 @@ const matchesFilter = (record: SourceRecord, { dateRange, kinds }: RecordFilter)
   (!kinds?.length || kinds.includes(record.sourceKind));
 
 /** Picks `count` entries spread evenly, so a long year is not cut off at its end. */
-function sampleEvenly<Item>(items: Item[], count: number): Item[] {
+export function sampleEvenly<Item>(items: Item[], count: number): Item[] {
   if (items.length <= count) return items;
   return Array.from({ length: count }, (_, index) => items[Math.floor((index * items.length) / count)]);
 }
 
-function countKeywordMatches(record: SourceRecord, stems: string[]): number {
-  const words =
-    `${record.title} ${record.description ?? ""} ${record.category ?? ""}`
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? [];
-  return stems.filter((stem) => words.some((word) => word.startsWith(stem))).length;
-}
+const countKeywordMatches = (record: SourceRecord, stems: string[]) =>
+  countWordMatches(`${record.title} ${record.description ?? ""} ${record.category ?? ""}`, stems);
 
 interface Selection {
   /** Best matches, most relevant first. */
@@ -133,7 +128,7 @@ function selectRelevant(records: SourceRecord[], scope: QuestionScope): Selectio
       (kinds.length === 0 || kinds.includes(record.sourceKind)),
   );
 
-  const stems = keywords.map((word) => word.replace(/(ing|ed|es|s)$/, "")).filter((stem) => stem.length > 2);
+  const stems = toStems(keywords);
   const matches = inScope
     .map((record) => ({ record, score: countKeywordMatches(record, stems) }))
     .filter(({ score }) => score > 0)

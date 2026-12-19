@@ -1,0 +1,12 @@
+/* Responsibility: entrance animation for the career review. Content is fully visible without it. */
+
+.rise {
+  animation: rise 600ms var(--ease-smooth) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}

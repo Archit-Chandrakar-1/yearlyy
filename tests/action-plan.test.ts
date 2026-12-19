@@ -1,15 +1,15 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, PATCH, POST } from "@/app/api/action-plan/route";
-import { CONSENT_VERSION, MAX_ACTION_LENGTH, OWNER_TOKEN_HEADER } from "@/lib/constants";
-import { createOwnerToken } from "@/lib/ownership";
+import { CONSENT_VERSION, MAX_ACTION_LENGTH } from "@/lib/constants";
 import type { ActionPlan, PlanAction } from "@/lib/types";
-import { createFakeSupabase } from "./helpers/fake-supabase";
+import { createFakeSupabase, OTHER_USER_ID, USER_ID } from "./helpers/fake-supabase";
 import { makeFocusArea, makePlanAction, makePlanGoal, makePlanReply } from "./helpers/records";
 
 const db = vi.hoisted(() => ({ client: null as unknown }));
 const generateContent = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabaseClient: () => db.client }));
+vi.mock("@/lib/supabase/env", () => ({ getSupabaseEnv: () => ({}) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: () => db.client }));
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     models = { generateContent };
@@ -18,7 +18,6 @@ vi.mock("@google/genai", () => ({
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const THEIRS = "22222222-2222-4222-8222-222222222222";
-const mine = createOwnerToken();
 let tables: Record<string, Array<Record<string, unknown>>>;
 let logs: string[];
 
@@ -60,8 +59,8 @@ beforeEach(() => {
   });
   tables = {
     projects: [
-      { id: MINE, owner_token_hash: mine.tokenHash, year: 2025, focus: "both", goals: "Rest more", status: "complete" },
-      { id: THEIRS, owner_token_hash: "0".repeat(64), year: 2025, focus: "both", goals: null, status: "complete" },
+      { id: MINE, user_id: USER_ID, year: 2025, focus: "both", goals: "Rest more", status: "complete" },
+      { id: THEIRS, user_id: OTHER_USER_ID, year: 2025, focus: "both", goals: null, status: "complete" },
     ],
     consent_records: [{ id: "c", project_id: MINE, purpose: "ai_analysis", version: CONSENT_VERSION }],
     data_sources: [{ id: `source-${MINE}`, project_id: MINE, kind: "calendar", file_name: "calendar.csv" }],
@@ -80,7 +79,6 @@ const send = (handler: typeof POST, method: string, body?: object) =>
   handler(
     new NextRequest(`http://localhost/api/action-plan?projectId=${MINE}`, {
       method,
-      headers: { [OWNER_TOKEN_HEADER]: mine.token },
       body: body && JSON.stringify({ projectId: MINE, ...body }),
     }),
     {},

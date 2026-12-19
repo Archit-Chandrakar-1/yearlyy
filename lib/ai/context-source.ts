@@ -13,7 +13,7 @@ import {
 import { MAX_CANDIDATE_RECORDS } from "@/lib/ai/context-policy";
 import { scopeQuestion, type QuestionScope } from "@/lib/ai/question-scope";
 import { assertProjectOwner, type Owner } from "@/lib/ownership";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { measure } from "@/lib/timing";
 import type { DataSourceKind, Insight } from "@/lib/types";
 
@@ -52,7 +52,7 @@ const toRecord = (row: RecordRow): Omit<SourceRecord, "sourceKind"> => ({
 });
 
 async function loadRecords(projectId: string, scope?: QuestionScope): Promise<SourceRecord[]> {
-  const supabase = createAdminSupabaseClient();
+  const supabase = createServerSupabaseClient();
 
   let sourceQuery = supabase.from("data_sources").select("id, kind").eq("project_id", projectId);
   if (scope?.kinds.length) sourceQuery = sourceQuery.in("kind", scope.kinds);
@@ -130,7 +130,7 @@ export async function prepareActionPlanContext(
   return measure(
     "ai.context.action_plan",
     async () => {
-      const { data, error } = await createAdminSupabaseClient()
+      const { data, error } = await createServerSupabaseClient()
         .from("normalized_records")
         .select(RECORD_COLUMNS)
         .eq("project_id", projectId)

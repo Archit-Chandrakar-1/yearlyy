@@ -7,10 +7,10 @@ import { chatRequestSchema } from "@/lib/validators/project";
 
 export const maxDuration = 60;
 
-// Success: 201 { messages: [question, answer] }
+// Success: 201 { conversationId: string, messages: [question, answer] }
 export const POST = withApiErrors(async (request) => {
-  const owner = requireOwner(request);
+  const owner = await requireOwner();
   const input = parseInput(chatRequestSchema, await readJson(request));
   await assertProjectOwner(owner, input.projectId);
-  return NextResponse.json({ messages: await askQuestion(owner, input) }, { status: 201 });
+  return NextResponse.json(await askQuestion(owner, input), { status: 201 });
 });

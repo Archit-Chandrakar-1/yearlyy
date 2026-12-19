@@ -1,4 +1,4 @@
-// Responsibility: the three landing page cards describing what a review tells you.
+// Responsibility: the four landing page cards explaining how yearlyy works.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import styles from "./step-cards.module.css";
@@ -80,6 +80,19 @@ function NextStepIllustration() {
   );
 }
 
+// A record with the line that supports an insight marked.
+function EvidenceIllustration() {
+  return (
+    <svg {...svgProps} stroke="currentColor">
+      <rect x={22} y={10} width={78} height={100} rx={10} />
+      <path strokeOpacity={0.55} d="M38 34h46M38 82h30" />
+      <path pathLength={1} className={styles.link} strokeWidth={8} stroke="rgb(var(--color-primary))" d="M40 58h42" />
+      <circle cx={104} cy={86} r={18} fill="rgb(var(--color-light))" />
+      <path d="m96 86 6 6 11-12" />
+    </svg>
+  );
+}
+
 interface Step {
   title: string;
   description: string;
@@ -89,66 +102,56 @@ interface Step {
   descriptionClass: string;
 }
 
+const LIGHT = {
+  cardClass: "border border-subtle bg-light text-dark shadow-dark/20",
+  labelClass: "text-[#3F7A00]",
+  descriptionClass: "text-dark/75",
+};
+
 const STEPS: Step[] = [
   {
-    title: "What happened",
-    description: "The moments and patterns that shaped your year.",
+    title: "Upload your records",
+    description:
+      "Add a CSV file, or an Excel sheet saved as CSV, containing the events and activities that shaped your year.",
     illustration: <ActivityIllustration />,
-    cardClass: "border border-subtle bg-light text-dark shadow-dark/20",
-    labelClass: "text-[#3F7A00]",
-    descriptionClass: "text-dark/70",
+    ...LIGHT,
   },
   {
-    title: "Why it happened",
-    description: "The causes behind them, traced to your own data.",
+    title: "Discover meaningful patterns",
+    description:
+      "yearlyy organises your records and uses AI to identify achievements, recurring themes, challenges and turning points.",
     illustration: <CausesIllustration />,
-    cardClass: "bg-primary text-dark shadow-primary/40 lg:translate-y-10",
+    cardClass: "bg-primary text-dark shadow-primary/40",
     labelClass: "text-dark",
     descriptionClass: "text-dark/80",
   },
   {
-    title: "What you should do next",
-    description: "A clear plan for the year ahead.",
+    title: "Review the evidence",
+    description: "Every important insight is connected to supporting records and includes a confidence level.",
+    illustration: <EvidenceIllustration />,
+    ...LIGHT,
+  },
+  {
+    title: "Plan what comes next",
+    description: "Convert your findings into a practical 7-day, 30-day and 90-day action plan.",
     illustration: <NextStepIllustration />,
-    cardClass: "bg-dark text-light shadow-dark/40 lg:translate-y-20",
+    cardClass: "bg-dark text-light shadow-dark/40",
     labelClass: "text-primary",
-    descriptionClass: "text-light/70",
+    descriptionClass: "text-light/75",
   },
 ];
 
-function ArrowBadge() {
-  return (
-    <span
-      aria-hidden
-      className="absolute -top-11 left-1/2 flex h-14 w-14 -translate-x-1/2 items-center justify-center rounded-full border-[5px] border-background bg-dark text-primary lg:-left-[2.875rem] lg:top-6 lg:translate-x-0"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-5 rotate-90 lg:rotate-0"
-      >
-        <path d="M4 12h16M14 6l6 6-6 6" />
-      </svg>
-    </span>
-  );
-}
-
 export function StepCards() {
   return (
-    <ol className="mt-20 grid gap-8 sm:mt-28 lg:grid-cols-3 lg:gap-9 lg:pb-20">
+    <ol className="grid gap-8 md:grid-cols-2">
       {STEPS.map((step, index) => (
         <li
           key={step.title}
           className={cn(
-            "relative rounded-[2.25rem] p-8 shadow-[0_24px_48px_-20px_var(--tw-shadow-color)] sm:p-11",
+            "rounded-[2.25rem] p-8 shadow-[0_24px_48px_-20px_var(--tw-shadow-color)] sm:p-11",
             step.cardClass,
           )}
         >
-          {index > 0 && <ArrowBadge />}
           <p
             className={cn(
               "flex items-center gap-3 text-sm font-bold uppercase tracking-[0.18em]",
@@ -156,10 +159,10 @@ export function StepCards() {
             )}
           >
             <span aria-hidden className="h-0.5 w-6 bg-current" />
-            Step 0{index + 1}
+            Step {index + 1}
           </p>
-          <div className="mt-12">{step.illustration}</div>
-          <h2 className="mt-12 text-4xl font-bold tracking-tight">{step.title}</h2>
+          <div className="mt-10">{step.illustration}</div>
+          <h3 className="mt-10 text-3xl font-bold tracking-tight">{step.title}</h3>
           <p className={cn("mt-4 text-lg", step.descriptionClass)}>{step.description}</p>
         </li>
       ))}

@@ -14,7 +14,7 @@ export function resolveEvidenceIds(evidenceIds: string[], context: AiContext): E
     const item = context.items.find((candidate) => candidate.ref === ref);
     const recordId = context.idByRef.get(ref);
     if (!item || !recordId) return [];
-    const excerpt = String(item.fields.description ?? item.fields.title ?? "");
+    const excerpt = String(item.fields.description ?? item.fields.evidence ?? item.fields.title ?? "");
     return [{ recordId, quote: excerpt.slice(0, MAX_EXCERPT), reason: "" }];
   });
 }

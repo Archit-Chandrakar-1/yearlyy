@@ -2,6 +2,7 @@
 // Responsibility: one question, or one answer with its facts, interpretation and limits.
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EVIDENCE_STATUS_LABELS, getConfidenceLabel } from "@/lib/labels";
 import type { ChatAnswer } from "@/lib/types";
 
 export function Question({ text }: { text: string }) {
@@ -20,7 +21,6 @@ interface AnswerProps {
 }
 
 export function Answer({ text, answer, onShowEvidence }: AnswerProps) {
-  const count = answer.evidence.length;
   if (answer.isInsufficient) {
     return (
       <Card>
@@ -33,7 +33,7 @@ export function Answer({ text, answer, onShowEvidence }: AnswerProps) {
     <Card className="space-y-5 break-words">
       {answer.shortSummary && <p className="text-xl font-semibold tracking-tight">{answer.shortSummary}</p>}
       <div>
-        <h3 className="text-sm font-semibold">What your data shows</h3>
+        <h3 className="text-sm font-semibold">From your records</h3>
         <ul className="mt-2 list-disc space-y-2 pl-5 text-dark/80">
           {text.split("\n\n").map((statement, index) => (
             <li key={index}>{statement}</li>
@@ -52,14 +52,22 @@ export function Answer({ text, answer, onShowEvidence }: AnswerProps) {
           <p className="mt-2 text-dark/80">{answer.limitations}</p>
         </div>
       )}
+      <div>
+        <h3 className="text-sm font-semibold">Sources</h3>
+        <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+          {answer.evidence.map(({ recordId, record }) => (
+            <li key={recordId} className="break-all rounded-full border border-dark/25 px-3 py-1">
+              {record.sourceId ?? `${record.fileName}, entry ${record.sourceRow}`}
+              {record.status && `: ${EVIDENCE_STATUS_LABELS[record.status].toLowerCase()}`}
+            </li>
+          ))}
+        </ul>
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Button variant="secondary" onClick={onShowEvidence} className="!px-5 !py-2.5" aria-haspopup="dialog">
           See evidence
         </Button>
-        <span className="text-sm text-dark/75">
-          Based on {count} {count === 1 ? "entry" : "entries"}
-          {answer.confidence < 0.5 && ", low confidence"}
-        </span>
+        <span className="text-sm">{getConfidenceLabel(answer.confidence)}</span>
       </div>
     </Card>
   );

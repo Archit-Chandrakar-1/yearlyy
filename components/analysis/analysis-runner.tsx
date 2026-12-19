@@ -15,6 +15,7 @@ import { useProject } from "@/hooks/use-project";
 import { apiRequest, toErrorDetails } from "@/lib/api-client";
 import { CONSENT_VERSION } from "@/lib/constants";
 import type { AnalysisResult } from "@/lib/types";
+import { hasGeneralData } from "@/lib/utils";
 
 function Runner({ project, dataSources }: ProjectData) {
   const router = useRouter();
@@ -33,7 +34,6 @@ function Runner({ project, dataSources }: ProjectData) {
     try {
       const result = await apiRequest<AnalysisResult>("/api/analysis", {
         method: "POST",
-        projectId: project.id,
         body: { projectId: project.id, consentVersion: CONSENT_VERSION },
       });
       if (result.status === "complete") {
@@ -59,7 +59,7 @@ function Runner({ project, dataSources }: ProjectData) {
       </Card>
     );
   }
-  if (dataSources.length === 0) {
+  if (!hasGeneralData(dataSources)) {
     return (
       <EmptyState
         title="There’s nothing to analyse yet"

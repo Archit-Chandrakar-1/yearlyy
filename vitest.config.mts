@@ -11,5 +11,7 @@ export default defineConfig({
       { find: /^@\//, replacement: path("./") },
     ],
   },
+  // tsconfig.json leaves JSX to Next.js, so tests that import components need it compiled here.
+  oxc: { jsx: { runtime: "automatic" } },
   test: { include: ["tests/**/*.test.ts"] },
 });

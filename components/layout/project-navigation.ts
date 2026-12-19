@@ -1,10 +1,10 @@
 // Responsibility: the single list of project pages, used by the sidebar, the mobile drawer
 // and the header title.
 import {
+  BriefcaseBusiness,
   ChartNoAxesCombined,
   Home,
   MessageCircle,
-  Sparkles,
   Target,
   Upload,
   type LucideIcon,
@@ -21,9 +21,9 @@ export const PROJECT_NAV_ITEMS: ProjectNavItem[] = [
   { segment: "dashboard", label: "Home", icon: Home },
   { segment: "upload", label: "Upload Data", icon: Upload },
   { segment: "insights", label: "Insights", icon: ChartNoAxesCombined },
+  { segment: "career", label: "Career Review", icon: BriefcaseBusiness },
   { segment: "chat", label: "Ask Yearlyy", icon: MessageCircle },
   { segment: "action-plan", label: "Action Plan", icon: Target },
-  { segment: "review", label: "My Review", icon: Sparkles },
 ];
 
 /** Returns the page segment of a /project/[projectId]/[segment] path. */

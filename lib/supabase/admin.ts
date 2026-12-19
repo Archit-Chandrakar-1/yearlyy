@@ -1,5 +1,6 @@
-// Responsibility: service-role Supabase client for route handlers. It BYPASSES row level
-// security, so call assertProjectOwner (lib/ownership.ts) before using it on private data.
+// Responsibility: service-role Supabase client. It BYPASSES row level security, so it must never
+// be used for a user's private data: use createServerSupabaseClient (lib/supabase/server.ts).
+// Unused until published reviews can be opened by people who are not logged in.
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { missingSetting } from "@/lib/api-response";

@@ -31,7 +31,7 @@ const KIND_WORDS: Array<[DataSourceKind, RegExp]> = [
 const BROAD_WORDS =
   /^(productiv\w*|achiev\w*|accomplish\w*|wins?|proud\w*|highlights?|patterns?|habits?|difficult\w*|hard|hardest|tough\w*|challeng\w*|struggl\w*|stress\w*|improv\w*|better|busy|busiest|goals?|summar\w*|overall)$/;
 /** Broad questions leave out expenses unless the question mentions money. */
-const BROAD_KINDS: DataSourceKind[] = ["calendar", "journal", "project_log", "other"];
+const BROAD_KINDS: DataSourceKind[] = ["calendar", "journal", "project_log", "career", "other"];
 
 const STOP_WORDS = new Set(
   ("a about all am an and any are as at be been biggest but by can did do does for from get had has have how " +
@@ -39,6 +39,17 @@ const STOP_WORDS = new Set(
     "tell than that the their them then there these they this to up was we were what when where " +
     "which who why will with year you your").split(" "),
 );
+
+/** Words worth matching against records. */
+export const getKeywords = (words: string[]) => words.filter((word) => word.length > 2 && !STOP_WORDS.has(word));
+
+export const toStems = (keywords: string[]) =>
+  keywords.map((word) => word.replace(/(ing|ed|es|s)$/, "")).filter((stem) => stem.length > 2);
+
+export function countWordMatches(text: string, stems: string[]): number {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return stems.filter((stem) => words.some((word) => word.startsWith(stem))).length;
+}
 
 function findDateRange(words: string[], year: number): DateRange | null {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -65,10 +76,8 @@ export function scopeQuestion(question: string, year: number): QuestionScope {
 
   const isBroad = words.some((word) => BROAD_WORDS.test(word));
 
-  const keywords = words.filter(
+  const keywords = getKeywords(words).filter(
     (word) =>
-      word.length > 2 &&
-      !STOP_WORDS.has(word) &&
       !MONTHS.includes(word) &&
       !BROAD_WORDS.test(word) &&
       word !== String(year) &&

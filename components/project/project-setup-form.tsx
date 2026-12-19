@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { apiRequest, saveOwnerToken, toErrorDetails } from "@/lib/api-client";
+import { apiRequest, toErrorDetails } from "@/lib/api-client";
 import type { Project } from "@/lib/types";
 
 const YEARS = [2026, 2025, 2024, 2023, 2022];
@@ -23,7 +23,7 @@ export function ProjectSetupForm() {
     setIsSaving(true);
     setError(null);
     try {
-      const { project, ownerToken } = await apiRequest<{ project: Project; ownerToken: string }>("/api/projects", {
+      const { project } = await apiRequest<{ project: Project }>("/api/projects", {
         method: "POST",
         body: {
           title: form.get("title"),
@@ -32,7 +32,6 @@ export function ProjectSetupForm() {
           goals: form.get("goals") || undefined,
         },
       });
-      saveOwnerToken(project.id, ownerToken);
       // The button stays disabled while the next page loads.
       router.push(`/project/${project.id}/upload`);
     } catch (failure) {
@@ -83,9 +82,6 @@ export function ProjectSetupForm() {
           className="w-full rounded-2xl border border-dark/50 bg-light px-4 py-3"
         />
       </div>
-      <p className="text-dark/75">
-        There’s no account yet. Your project opens only in this browser, and clearing its data loses access.
-      </p>
       {error && <ErrorNotice message={error} />}
       <Button type="submit" disabled={isSaving}>
         {isSaving ? "Creating…" : "Create and add data"}

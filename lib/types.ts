@@ -1,10 +1,14 @@
 // Responsibility: domain types shared by the client, route handlers and lib modules.
-// Types only: nothing here may contain secrets or the owner token hash.
+// Types only: nothing here may contain secrets.
 import type {
+  CAREER_CATEGORIES,
+  CHAT_SCOPES,
   DATA_SOURCE_KINDS,
+  EVIDENCE_STATUSES,
   FILE_FORMATS,
   INSIGHT_TYPES,
   LEVELS,
+  PLAN_HORIZONS,
   PROJECT_FOCUSES,
   PROJECT_STATUSES,
 } from "@/lib/constants";
@@ -14,6 +18,10 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type DataSourceKind = (typeof DATA_SOURCE_KINDS)[number];
 export type FileFormat = (typeof FILE_FORMATS)[number];
 export type InsightType = (typeof INSIGHT_TYPES)[number];
+export type CareerCategory = (typeof CAREER_CATEGORIES)[number];
+export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number];
+export type PlanHorizon = (typeof PLAN_HORIZONS)[number];
+export type ChatScope = (typeof CHAT_SCOPES)[number];
 export type Level = (typeof LEVELS)[number];
 
 export interface Project {
@@ -28,6 +36,9 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
 }
+
+/** What the list of a user's reviews shows. */
+export type ProjectSummary = Pick<Project, "id" | "title" | "year">;
 
 export interface DataSource {
   id: string;
@@ -68,7 +79,16 @@ export interface EvidenceReference {
 
 /** Evidence with the details a reader needs to recognise the original entry. */
 export interface SourcedEvidence extends EvidenceReference {
-  record: { title: string; occurredOn: string | null; sourceRow: number; fileName: string };
+  record: {
+    title: string;
+    occurredOn: string | null;
+    sourceRow: number;
+    fileName: string;
+    /** The record's own ID in a career dataset, such as C001. */
+    sourceId?: string;
+    /** How certain that career record is. */
+    status?: EvidenceStatus;
+  };
 }
 
 export interface Insight {
@@ -114,6 +134,8 @@ export interface UploadPreview {
   recordCount: number;
   skippedCount: number;
   dateRange: { from: string; to: string } | null;
+  /** The file has the columns of a career dataset, which has its own page. */
+  isCareerDataset: boolean;
 }
 
 export interface PlanAction<Evidence = SourcedEvidence> {
@@ -171,6 +193,120 @@ export interface ActionPlanState {
   isGenerating: boolean;
 }
 
+/** What a conclusion rests on, worked out from its sources and not from the AI's own claim. */
+export type CareerBasis = "confirmed" | "interpretation" | "insufficient";
+
+export interface CareerSource {
+  /** The record_id from the uploaded file. */
+  sourceId: string;
+  observation: string;
+  evidence: string;
+  status: EvidenceStatus;
+}
+
+export interface CareerConclusion {
+  title: string;
+  /** Null when none of the cited records is confirmed. */
+  confirmedEvidence: string | null;
+  interpretation: string | null;
+  missingEvidence: string | null;
+  basis: CareerBasis;
+  confidence: Level;
+  sourceIds: string[];
+}
+
+export interface CareerPriority {
+  title: string;
+  reason: string;
+  firstStep: string;
+  successMeasure: string;
+  confidence: Level;
+  sourceIds: string[];
+}
+
+export interface CareerWeek {
+  week: number;
+  focus: string;
+  actions: Array<{ action: string; doneWhen: string; sourceIds: string[] }>;
+}
+
+export interface CareerReview {
+  headline: string | null;
+  strengths: CareerConclusion[];
+  slowed: CareerConclusion[];
+  rootCauses: CareerConclusion[];
+  gaps: Array<{ topic: string; whyItMatters: string; sourceIds: string[] }>;
+  priorities: CareerPriority[];
+  plan: CareerWeek[];
+  limitations: string | null;
+  /** Every record cited above, in its redacted form. */
+  sources: CareerSource[];
+  createdAt: string;
+}
+
+export interface CareerRowIssue {
+  /** 1-based, not counting the header. */
+  row: number;
+  message: string;
+}
+
+/** Reply to POST /api/career/dataset/preview. Nothing in it has been stored. */
+export interface CareerPreview {
+  validCount: number;
+  issues: CareerRowIssue[];
+  ignoredColumns: string[];
+  statusCounts: Record<EvidenceStatus, number>;
+  sample: Array<{ sourceId: string; category: CareerCategory; observation: string; status: EvidenceStatus }>;
+}
+
+/** Reply to GET /api/career. */
+export interface CareerState {
+  dataset: { fileName: string; recordCount: number } | null;
+  isRunning: boolean;
+  hasFailed: boolean;
+  hasConsent: boolean;
+  review: CareerReview | null;
+}
+
+/** Reply to POST /api/career. */
+export type CareerResult = { status: "complete"; review: CareerReview } | { status: "insufficient"; message: string };
+
+export interface CareerAction {
+  id: string;
+  title: string;
+  whyItMatters: string;
+  /** Title of the confirmed insight this action comes from. */
+  relatedInsight: string;
+  expectedOutcome: string;
+  completionCriteria: string;
+  priority: PlanHorizon;
+  /** YYYY-MM-DD */
+  targetDate: string;
+  isComplete: boolean;
+  /** Changed by hand, so regenerating must never replace it. */
+  isEdited: boolean;
+  /** Confirmed records behind the action, in their redacted form. */
+  sources: CareerSource[];
+}
+
+export interface CareerPlan {
+  /** The day the plan was first made. YYYY-MM-DD */
+  startDate: string;
+  updatedAt: string;
+  actions: CareerAction[];
+}
+
+/** Reply to GET /api/career/plan. */
+export interface CareerPlanState {
+  plan: CareerPlan | null;
+  isGenerating: boolean;
+  hasReview: boolean;
+  hasConsent: boolean;
+}
+
+/** Reply to POST /api/career/plan. */
+export type CareerPlanResult = { status: "complete"; plan: CareerPlan } | { status: "insufficient"; message: string };
+
 /** The checked parts of an answer, other than its text. */
 export interface ChatAnswer {
   /** Null when part of the answer was rejected, since the summary may have relied on it. */
@@ -192,8 +328,15 @@ export interface ChatMessage {
   answer: ChatAnswer | null;
 }
 
-export interface ChatHistory {
+export interface ChatConversation {
+  /** Null for messages saved before conversations existed. They can be read, not continued. */
+  id: string | null;
   messages: ChatMessage[];
+}
+
+export interface ChatHistory {
+  /** Newest first. */
+  conversations: ChatConversation[];
   hasConsent: boolean;
 }
 
@@ -213,6 +356,7 @@ export interface SharedReview {
 export type ApiErrorCode =
   | "VALIDATION_ERROR"
   | "UNAUTHORIZED"
+  | "AGE_NOT_CONFIRMED"
   | "NOT_FOUND"
   | "CONFLICT"
   | "FILE_TOO_LARGE"
@@ -221,6 +365,7 @@ export type ApiErrorCode =
   | "INTERNAL_ERROR"
   | "NOT_IMPLEMENTED"
   | "AI_ERROR"
+  | "DATABASE_ERROR"
   | "AI_TIMEOUT"
   | "SERVICE_UNAVAILABLE";
 
